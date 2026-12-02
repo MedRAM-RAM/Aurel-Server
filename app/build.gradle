@@ -46,8 +46,8 @@ android {
         applicationId "com.aurel.server"
         minSdkVersion project.properties.minSdkVersion.toInteger()
         targetSdkVersion project.properties.targetSdkVersion.toInteger()
-        versionCode 100030
-        versionName "1.0.3"
+        versionCode 100040
+        versionName "1.0.4"
 
         if (project.hasProperty("appVersionCode")) {
             versionCode project.property("appVersionCode").toInteger()
@@ -66,8 +66,8 @@ android {
 
         buildConfigField "String", "TERMUX_PACKAGE_VARIANT", "\"" + project.ext.packageVariant + "\"" // Used by TermuxApplication class
 
-        manifestPlaceholders.TERMUX_PACKAGE_NAME = "com.jellyarr.app"
-        manifestPlaceholders.TERMUX_APP_NAME = "Jellyarr"
+        manifestPlaceholders.TERMUX_PACKAGE_NAME = "com.aurel.server"
+        manifestPlaceholders.TERMUX_APP_NAME = "Aurel Server"
 
 
         // The runtime bootstrap is ARM64-only, so ship only arm64-v8a native code.

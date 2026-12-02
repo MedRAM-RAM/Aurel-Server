@@ -1,3 +1,2 @@
-What's new in 1.0.3
-- New setup on first launch: a full-screen guide, page by page. Choose the language, grant the permissions, create one account for every service and pick the download quality. Then Aurel Server installs everything (Jellyfin, Radarr, Sonarr, Prowlarr, Transmission and TorrServer), starts the services, connects them, applies your account, quality profile and indexers, and ends with the pairing link for the Aurel app.
-- Every service is installed; nothing is left to set up by hand. If a step fails, "Try again" continues from where it stopped.
+What's new in 1.0.4
+- Fixed: Aurel Server could still collide with the old Jellyarr app. Its shared user id and its file provider address were still "com.jellyarr.app", so the two could not be installed side by side. Both now use "com.aurel.server", the same as the app id. If you installed an earlier Aurel Server build (1.0.0 to 1.0.3), uninstall it first; Android does not allow updating over a changed shared user id.
