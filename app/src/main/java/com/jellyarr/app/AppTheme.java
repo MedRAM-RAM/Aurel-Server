@@ -36,9 +36,9 @@ public final class AppTheme {
     public static final String[] ACCENT_NAMES = {
             "Ocean", "Violet", "Emerald", "Amber", "Rose", "Orange", "Teal", "Indigo"};
     private static final int[] ACCENT_DARK = {
-            0xFF38BDF8, 0xFFA78BFA, 0xFF34D399, 0xFFFBBF24, 0xFFFB7185, 0xFFFB923C, 0xFF2DD4BF, 0xFF818CF8};
+            0xFF38B2DC, 0xFFA78BFA, 0xFF34D399, 0xFFFBBF24, 0xFFFB7185, 0xFFFB923C, 0xFF2DD4BF, 0xFF818CF8};
     private static final int[] ACCENT_LIGHT = {
-            0xFF0369A1, 0xFF6D28D9, 0xFF047857, 0xFFB45309, 0xFFBE123C, 0xFFC2410C, 0xFF0F766E, 0xFF4338CA};
+            0xFF0B7EA8, 0xFF6D28D9, 0xFF047857, 0xFFB45309, 0xFFBE123C, 0xFFC2410C, 0xFF0F766E, 0xFF4338CA};
 
     private static int mode = MODE_AMOLED;
     private static int accentIndex = 0;
@@ -138,10 +138,10 @@ public final class AppTheme {
         boolean amoled = mode == MODE_AMOLED;
 
         if (dark) {
-            bg = amoled ? 0xFF000000 : 0xFF111114;
-            card = amoled ? 0xFF0C0C0E : 0xFF1B1B1F;
-            inner = amoled ? 0xFF18181B : 0xFF26262B;
-            outline = amoled ? 0xFF27272A : 0xFF36363D;
+            bg = amoled ? 0xFF000000 : 0xFF07080B;
+            card = amoled ? 0xFF0C0C0E : 0xFF111319;
+            inner = amoled ? 0xFF18181B : 0xFF191C25;
+            outline = amoled ? 0xFF27272A : 0xFF242836;
             outlineStrong = amoled ? 0xFF3F3F46 : 0xFF4A4A53;
             text = 0xFFF4F4F5;
             textSecondary = 0xFFA1A1AA;

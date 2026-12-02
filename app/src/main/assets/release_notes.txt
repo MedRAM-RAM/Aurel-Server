@@ -1,4 +1,3 @@
-What's new in 3.6.0
-- New: Discover, the new main screen. Browse popular, new and top rated movies and series and genre shelves, search titles, and add one with a single tap: Radarr or Sonarr adds it and downloads it automatically. Titles already in your library are marked.
-- The bottom bar keeps five items: Discover is in the middle, Activity moved to the menu.
-- Addons now update on their own: the Jellyfin subtitles plugin is checked against the new jellyarr-addons repository at most every 12 hours, downloaded, verified and installed when a newer version is out.
+What's new in 1.0.1
+- New name and look: Aurel Server, with the Aurel logo as the app icon and its colors in the app.
+- The gateway for the Aurel app: one address on the home network for Radarr, Sonarr, Prowlarr and Transmission, protected by a secret key; the services' own keys never leave this phone.
