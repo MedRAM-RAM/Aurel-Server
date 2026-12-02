@@ -1,3 +1,4 @@
-What's new in 1.0.1
+What's new in 1.0.2
 - New name and look: Aurel Server, with the Aurel logo as the app icon and its colors in the app.
 - The gateway for the Aurel app: one address on the home network for Radarr, Sonarr, Prowlarr and Transmission, protected by a secret key; the services' own keys never leave this phone.
+- Settings > Aurel app shows the pairing link to paste in Aurel, with a button to copy it and one to change the key.

@@ -9406,6 +9406,7 @@ public final class JellyarrActivity extends AppCompatActivity
         addSettingsMenuRow("Appearance", appearanceSummary(), buildAppearanceSection());
 
         addSettingsGroupHeader("SERVER");
+        addSettingsMenuRow("Aurel app", "Pair the Aurel app with this server", buildAurelPairingSection());
         addSettingsMenuRow("General & Startup", "Auto-start, keep screen on, media stack", buildGeneralSection());
         addSettingsMenuRow("Automation", "Transmission cleanup, auto-recheck, Wi-Fi only", buildAutomationSection());
         addSettingsMenuRow("Companion services", "Install or uninstall Radarr, Sonarr, Prowlarr and Transmission", buildCompanionServicesSection());
@@ -10841,6 +10842,46 @@ public final class JellyarrActivity extends AppCompatActivity
     }
 
     /** Settings > Stremio & Nuvio: the in-app Stremio addon (StremioBridge) and TorrServer. */
+    /** Pairing for the Aurel app: the gateway's link (copy it, paste it in Aurel) and a way to change the key. */
+    private View buildAurelPairingSection() {
+        final android.content.Context ctx = this;
+        LinearLayout section = new LinearLayout(this);
+        section.setOrientation(LinearLayout.VERTICAL);
+        section.addView(createSettingsSectionHeader("AUREL APP"));
+        LinearLayout card = createSettingsSectionCard();
+        final com.jellyarr.app.services.ServiceGateway gw = com.jellyarr.app.services.ServiceGateway.getInstance();
+        TextView help = UiKit.body(this, I18n.tr("Install Aurel on any phone, tablet or TV on your home network, open Server, and paste this link."));
+        card.addView(help);
+        final TextView status = UiKit.caption(this, "");
+        status.setPadding(0, dp(8), 0, dp(4));
+        card.addView(status);
+        final TextView link = UiKit.mono(this, "");
+        link.setTextIsSelectable(true);
+        link.setPadding(0, dp(4), 0, dp(8));
+        card.addView(link);
+        final Runnable refresh = () -> {
+            boolean on = gw.isRunning();
+            status.setText(on ? I18n.tr("Gateway running on port") + " " + com.jellyarr.app.services.ServiceGateway.PORT
+                    : I18n.tr("Gateway is not running") + (gw.getLastError() != null ? ": " + gw.getLastError() : ""));
+            status.setTextColor(on ? AppTheme.success() : AppTheme.danger());
+            link.setText(com.jellyarr.app.services.ServiceGateway.getPairingLink(ctx));
+        };
+        Button copy = UiKit.primary(this, I18n.tr("Copy link"), v -> {
+            copyUrlToClipboard("Aurel pairing link", com.jellyarr.app.services.ServiceGateway.getPairingLink(ctx));
+            Toast.makeText(ctx, I18n.tr("Link copied. Paste it in Aurel > Server."), Toast.LENGTH_SHORT).show();
+        });
+        Button newKey = UiKit.outline(this, I18n.tr("New key"), v -> {
+            com.jellyarr.app.services.ServiceGateway.regenerateKey(ctx);
+            refresh.run();
+            Toast.makeText(ctx, I18n.tr("New key. Every Aurel app must pair again."), Toast.LENGTH_LONG).show();
+        });
+        card.addView(UiKit.buttonRow(this, copy, newKey));
+        if (!gw.isRunning()) gw.startIfEnabled(ctx);
+        refresh.run();
+        section.addView(card);
+        return section;
+    }
+
     private View buildStremioBridgeSection() {
         final android.content.Context ctx = this;
         LinearLayout section = new LinearLayout(this);
