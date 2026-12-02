@@ -164,6 +164,8 @@ public final class JellyarrActivity extends AppCompatActivity
     private View cachedProwlarrView;
     private ProwlarrTabView prowlarrTabView;
     private static final int TAB_PROWLARR = 11;
+    /** First-launch setup (full screen) while it is not finished; null afterwards. */
+    private SetupWizard setupWizard;
 
     // Containers
     private LinearLayout rootLayout;
@@ -552,6 +554,17 @@ public final class JellyarrActivity extends AppCompatActivity
         PasswordResetManager.registerListener(passwordResetListener);
 
         setContentView(I18n.attach(buildMainPixelShell()));
+        SetupWizard.markDoneIfAlreadySetUp(this);
+        if (!SetupWizard.isDone(this)) {
+            setupWizard = new SetupWizard(this, new SetupWizard.Host() {
+                @Override public void installService(ManagedService svc, OledProgressDialog progress) throws Exception {
+                    performServiceInstallSync(svc, progress);
+                }
+                @Override public void startServer() { startFullServer(); }
+                @Override public void onSetupFinished() { finishSetupWizard(); }
+            });
+            addContentView(setupWizard.getView(), new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        }
         schedulePrebuildServiceTabs();
         // Initialize native Chromium in-app Cloudflare solver (headless WebView on port 8191)
         com.jellyarr.app.services.NativeFlareSolver.getInstance().init(this);
@@ -568,7 +581,9 @@ public final class JellyarrActivity extends AppCompatActivity
         }
 
         // Auto-start server on app launch ONLY if explicitly enabled in preferences or uninitialized
-        if (!JellyfinBootstrapper.isInitialized(this)) {
+        if (setupWizard != null) {
+            // the setup wizard unpacks, installs and starts everything itself
+        } else if (!JellyfinBootstrapper.isInitialized(this)) {
             Log.i(TAG, "Jellyarr runtime uninitialized on app launch. Automatically initiating initial setup & extraction.");
             showSetupOverlay(false);
             ensureBootstrapStartedIfNeeded();
@@ -576,6 +591,21 @@ public final class JellyarrActivity extends AppCompatActivity
             triggerAutoStartOnAppLaunchIfEnabled();
         }
         handleControlIntent(getIntent());
+    }
+
+    /** Setup is done: the wizard goes away, the server starts with the app from now on. */
+    private void finishSetupWizard() {
+        if (setupWizard != null) {
+            View v = setupWizard.getView();
+            if (v.getParent() instanceof ViewGroup) ((ViewGroup) v.getParent()).removeView(v);
+            setupWizard = null;
+        }
+        getJellyarrPrefs().edit().putBoolean("auto_start_app", true).apply();
+        setMediaStackEnabled(true);
+        activeTab = 0;
+        updateBottomNavSelection();
+        renderActiveTab();
+        refreshHomeServicesBadge();
     }
 
     /** Starts the whole server: Jellyfin plus every installed companion service (then auto-wires them). */
@@ -695,6 +725,7 @@ public final class JellyarrActivity extends AppCompatActivity
     @Override
     protected void onResume() {
         super.onResume();
+        if (setupWizard != null) setupWizard.onResume();
         PasswordResetManager.getInstance(getApplicationContext()).checkOnce();
         mainHandler.removeCallbacks(firstRunFlowRunnable);
         mainHandler.postDelayed(firstRunFlowRunnable, 1500);
@@ -804,6 +835,10 @@ public final class JellyarrActivity extends AppCompatActivity
 
     @Override
     public void onBackPressed() {
+        if (setupWizard != null) {
+            if (!setupWizard.onBack()) moveTaskToBack(true);
+            return;
+        }
         if (sideDrawerOpen) {
             closeSideDrawer();
             return;
@@ -6593,7 +6628,7 @@ public final class JellyarrActivity extends AppCompatActivity
     /** Called from onResume: first-run restore + account dialogs, then silent apply of pending services. */
     private void maybeRunFirstRunFlow() {
         try {
-            if (!isUiAlive()) return;
+            if (!isUiAlive() || setupWizard != null) return;
             if (!UnifiedAccount.isFirstRunDone(this) && !firstRunFlowShowing) {
                 if (UnifiedAccount.isConfigured(this)) {
                     UnifiedAccount.setFirstRunDone(this);
