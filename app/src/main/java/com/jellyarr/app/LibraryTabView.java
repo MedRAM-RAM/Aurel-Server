@@ -24,6 +24,8 @@ import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.core.view.ViewCompat;
+
 import com.jellyarr.app.services.JellyfinLibraryClient;
 import com.jellyarr.app.services.LibraryAutoDelete;
 import com.jellyarr.app.services.LibraryPrefs;
@@ -175,7 +177,7 @@ public final class LibraryTabView {
             chip.setTextSize(17f);
             chip.setGravity(Gravity.CENTER);
             chip.setMinWidth(dp(44));
-            chip.setTooltipText(tr(MODE_NAMES[i]));
+            ViewCompat.setTooltipText(chip, tr(MODE_NAMES[i]));
             chip.setOnClickListener(v -> {
                 if (idx == mode && level == 0) {
                     scroll.smoothScrollTo(0, 0);
