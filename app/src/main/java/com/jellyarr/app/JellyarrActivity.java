@@ -2095,8 +2095,7 @@ public final class JellyarrActivity extends AppCompatActivity
         homePasswordResetBanner = buildHomePasswordResetBanner();
         layout.addView(homePasswordResetBanner);
 
-        layout.addView(UiKit.header(this, "Server overview",
-                "Your media services, downloads and storage in one place", null));
+        // The live overview card is the Home hero; avoid a second title/subtitle stack above it.
 
         // Primary server status card. Its live views are still updated by the existing controller.
         LinearLayout overviewCard = UiKit.card(this);
