@@ -798,7 +798,8 @@ class MainActivity : ComponentActivity() {
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     private fun startServer() {
-        ContextCompat.startForegroundService(this, Intent(this, ServerService::class.java))
+        val intent = Intent(this, ServerService::class.java).setAction(ServerService.ACTION_START_API)
+        ContextCompat.startForegroundService(this, intent)
         serverRequested = true
         apiReachable = null
         getPreferences(MODE_PRIVATE).edit().putBoolean("server_requested", true).apply()
