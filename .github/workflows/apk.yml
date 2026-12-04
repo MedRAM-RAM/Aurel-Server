@@ -2,7 +2,7 @@ name: Aurel Server CI
 
 on:
   push:
-    branches: ["rewrite/**", "feature/**", "fix/**", "main", "master"]
+    branches: ["rewrite/**", "feature/**", "fix/**", "ccr-*", "main", "master"]
   pull_request:
   workflow_dispatch:
 
