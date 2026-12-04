@@ -147,6 +147,8 @@ The management API currently uses HTTP. Use it only on a trusted LAN until TLS o
 - Verify executable/runtime artifacts against pinned, independently trusted checksums if native runtimes are ever introduced.
 - Balance throughput against CPU, memory, battery and storage.
 
+Android 15+ applies a six-hour-per-24-hour limit to `dataSync` foreground services for apps targeting API 35. The current foreground service handles this timeout by stopping cleanly and allowing interrupted downloads to recover as paused. A future hardening step must separate the long-lived local API service from download execution (for example, user-initiated data transfer jobs) before claiming an always-on service on Android 15/16.
+
 A successful JVM test or CI build does not prove that a third-party server or native binary works on a physical Android device. Report build/test evidence and real-device validation separately.
 
 ## Build locally
