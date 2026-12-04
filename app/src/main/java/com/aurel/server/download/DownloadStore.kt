@@ -27,6 +27,23 @@ class AtomicJsonDownloadStore(private val directory: File) : DownloadStore {
     private val file = File(directory, "downloads-v1.json")
     private val temp = File(directory, "downloads-v1.json.tmp")
 
+    init {
+        synchronized(lock) {
+            if (file.exists()) {
+                val rows = readAll()
+                var recovered = false
+                rows.entries.toList().forEach { entry ->
+                    val safe = DownloadTransitions.recover(entry.value)
+                    if (safe != entry.value) {
+                        rows[entry.key] = safe
+                        recovered = true
+                    }
+                }
+                if (recovered) writeAll(rows)
+            }
+        }
+    }
+
     override fun list(): List<DownloadJob> = synchronized(lock) { readAll().values.toList() }
 
     override fun get(id: String): DownloadJob? = synchronized(lock) { readAll()[id] }
@@ -125,13 +142,16 @@ class AtomicJsonDownloadStore(private val directory: File) : DownloadStore {
             val key = keys.next()
             headers[key] = headersObject.getString(key)
         }
+        val bytes = row.getLong("bytesDownloaded")
+        val total = if (row.isNull("totalBytes")) null else row.getLong("totalBytes")
+        require(bytes >= 0L && (total == null || total >= bytes)) { "Invalid byte counters in download queue" }
         return DownloadJob(
             id = row.getString("id"),
             sourceUrl = row.getString("sourceUrl"),
             fileName = row.getString("fileName"),
             status = status,
-            bytesDownloaded = row.getLong("bytesDownloaded"),
-            totalBytes = if (row.isNull("totalBytes")) null else row.getLong("totalBytes"),
+            bytesDownloaded = bytes,
+            totalBytes = total,
             createdAtEpochMs = row.getLong("createdAtEpochMs"),
             updatedAtEpochMs = row.getLong("updatedAtEpochMs"),
             errorCode = if (row.isNull("errorCode")) null else row.getString("errorCode"),
