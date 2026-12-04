@@ -1,46 +1,432 @@
 package com.aurel.server
 
 import android.Manifest
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
-import android.widget.Button
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import com.aurel.server.server.ServerService
 import com.aurel.server.server.ServerSettings
+import java.net.Inet4Address
+import java.net.NetworkInterface
+import java.util.Locale
 
+/**
+ * Redesigned native dashboard shell.
+ * Runtime services remain clearly marked as integrating until real process
+ * supervision is connected; the UI never fabricates service health.
+ */
 class MainActivity : ComponentActivity() {
+    private val bg = Color.rgb(9, 15, 23)
+    private val surface = Color.rgb(17, 27, 39)
+    private val raised = Color.rgb(23, 36, 50)
+    private val line = Color.rgb(39, 56, 72)
+    private val ink = Color.rgb(241, 247, 251)
+    private val muted = Color.rgb(148, 166, 181)
+    private val cyan = Color.rgb(0, 207, 220)
+    private val green = Color.rgb(64, 211, 153)
+    private val amber = Color.rgb(245, 184, 89)
+
+    private lateinit var settings: ServerSettings
+    private lateinit var page: LinearLayout
+    private var tab = 0
+    private var serverRequested = false
+    private var revealToken = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+        settings = ServerSettings(this)
+        serverRequested = getPreferences(MODE_PRIVATE).getBoolean("server_requested", false)
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
             ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 100)
         }
-        val settings = ServerSettings(this)
+        window.statusBarColor = bg
+        window.navigationBarColor = bg
+        window.decorView.systemUiVisibility = 0
+
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(32, 48, 32, 32)
+            setBackgroundColor(bg)
         }
-        root.addView(TextView(this).apply { text = "Aurel Server"; textSize = 28f })
-        root.addView(TextView(this).apply { text = "Kotlin server runtime · local-first media management"; textSize = 14f })
-        root.addView(TextView(this).apply {
-            text = "API: http://<device-ip>:" + settings.port + "/api/v1\nAccess token: " + settings.token + "\nKeep this token private."
-            textSize = 13f
-        })
-        root.addView(Button(this).apply {
-            text = "Start server"
-            setOnClickListener {
-                ContextCompat.startForegroundService(this@MainActivity, Intent(this@MainActivity, ServerService::class.java))
-            }
-        })
-        root.addView(Button(this).apply {
-            text = "Stop server"
-            setOnClickListener { stopService(Intent(this@MainActivity, ServerService::class.java)) }
-        })
+        root.addView(topBar(), LinearLayout.LayoutParams(-1, dp(68)))
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            clipToPadding = false
+            setPadding(0, 0, 0, dp(12))
+            overScrollMode = View.OVER_SCROLL_NEVER
+        }
+        page = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(10), dp(20), dp(20))
+        }
+        scroll.addView(page, ScrollView.LayoutParams(-1, -2))
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(bottomBar(), LinearLayout.LayoutParams(-1, dp(76)))
         setContentView(root)
+        render()
     }
+
+    private fun topBar(): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(8))
+        }
+        row.addView(TextView(this).apply {
+            text = "A"
+            textSize = 19f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(Color.rgb(5, 20, 28))
+            background = shape(cyan, 14)
+        }, LinearLayout.LayoutParams(dp(42), dp(42)))
+        val brand = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(11), 0, 0, 0)
+            addView(txt("AUREL", 15f, ink, true))
+            addView(txt("SERVER CONTROL", 9f, muted, true))
+        }
+        row.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
+        row.addView(pill("LOCAL", cyan))
+        return row
+    }
+
+    private fun bottomBar(): View {
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(dp(8), dp(8), dp(8), dp(10))
+            background = shape(surface, 22)
+        }
+        listOf("⌂" to "Home", "⇩" to "Downloads", "▤" to "Library", "⚙" to "Settings")
+            .forEachIndexed { index, item ->
+                val active = tab == index
+                val cell = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER
+                    isClickable = true
+                    isFocusable = true
+                    background = if (active) shape(Color.rgb(25, 58, 67), 15) else null
+                    setOnClickListener { tab = index; render() }
+                }
+                cell.addView(txt(item.first, 21f, if (active) cyan else muted, true).apply { gravity = Gravity.CENTER })
+                cell.addView(txt(item.second, 10f, if (active) ink else muted, active).apply { gravity = Gravity.CENTER })
+                bar.addView(cell, LinearLayout.LayoutParams(0, dp(56), 1f))
+            }
+        return bar
+    }
+
+    private fun render() {
+        page.removeAllViews()
+        when (tab) {
+            0 -> overview()
+            1 -> downloads()
+            2 -> library()
+            else -> settingsPage()
+        }
+    }
+
+    private fun overview() {
+        page.addView(txt("YOUR MEDIA, UNDER CONTROL.", 10f, cyan, true))
+        page.addView(txt("Everything in one place.", 27f, ink, true, 3))
+        page.addView(txt("A local-first media server built around your device.", 13f, muted, false, 16))
+
+        val hero = panel(GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            intArrayOf(Color.rgb(13, 65, 77), Color.rgb(17, 39, 56), Color.rgb(20, 31, 47))
+        ).apply { cornerRadius = dp(24).toFloat() })
+        hero.addView(txt("AUREL SERVER", 10f, Color.rgb(146, 231, 235), true, 9))
+        hero.addView(txt(if (serverRequested) "Control API requested" else "Your server starts here", 22f, ink, true, 5))
+        hero.addView(txt(
+            if (serverRequested) "The Android foreground service has been asked to run."
+            else "Start the local control API whenever you are ready.",
+            12f, Color.rgb(190, 213, 222), false, 14
+        ))
+        hero.addView(button(if (serverRequested) "Stop control API" else "Start control API", true) {
+            if (serverRequested) stopServer() else startServer()
+        })
+        page.addView(hero, params(-1, -2, 0, 18))
+
+        val stats = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        stats.addView(metric("02", "Managed services", "Jellyfin + Transmission"), LinearLayout.LayoutParams(0, dp(112), 1f))
+        stats.addView(metric("—", "Active downloads", "Queue UI integration pending"), LinearLayout.LayoutParams(0, dp(112), 1f).apply { marginStart = dp(10) })
+        page.addView(stats, params(-1, -2, 0, 18))
+
+        heading("Services", "MANAGED RUNTIMES")
+        page.addView(service("Jellyfin", "Media library, playback and streaming", "8096", "Runtime integration in progress", "JF"))
+        page.addView(service("Transmission", "Torrent transfers and RPC control", "9091", "Runtime integration in progress", "TR"), params(-1, -2, 0, 10))
+
+        heading("System", "DEVICE SNAPSHOT")
+        val info = panel()
+        val free = filesDir.usableSpace.coerceAtLeast(0L)
+        info.addView(infoRow("Storage", if (free > 0) String.format(Locale.US, "%.1f GB available", free / 1_000_000_000.0) else "Unavailable"))
+        info.addView(separator())
+        info.addView(infoRow("Platform", "Android · Kotlin"))
+        info.addView(separator())
+        info.addView(infoRow("Network", lanAddress() ?: "Local address unavailable"))
+        page.addView(info)
+        page.addView(txt("Built for local-first media management.", 11f, muted, false, 16).apply { gravity = Gravity.CENTER })
+    }
+
+    private fun downloads() {
+        page.addView(txt("TRANSFER CENTER", 10f, cyan, true))
+        page.addView(txt("Downloads", 28f, ink, true, 5))
+        page.addView(txt("Direct HTTP and torrent transfers, designed for your device.", 13f, muted, false, 18))
+        val stats = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        stats.addView(metric("0", "Active", "No live jobs connected"), LinearLayout.LayoutParams(0, dp(104), 1f))
+        stats.addView(metric("0", "Completed", "No items to display"), LinearLayout.LayoutParams(0, dp(104), 1f).apply { marginStart = dp(10) })
+        page.addView(stats, params(-1, -2, 0, 18))
+        heading("Download engines", "LOCAL WORKERS")
+        page.addView(engine("Direct HTTP", "Durable queue and resumable transfer worker", "Core foundation available", green, "HTTP"))
+        page.addView(engine("Torrent", "Transmission RPC and infoHash routing", "Waiting for managed runtime", amber, "TOR"))
+        heading("Queue", "YOUR ACTIVITY")
+        val empty = panel()
+        empty.gravity = Gravity.CENTER
+        empty.setPadding(dp(22), dp(28), dp(22), dp(28))
+        empty.addView(txt("⇩", 34f, cyan, true, 8).apply { gravity = Gravity.CENTER })
+        empty.addView(txt("Nothing downloading yet", 17f, ink, true, 7).apply { gravity = Gravity.CENTER })
+        empty.addView(txt("Your activity will appear here when the dashboard is connected to the durable queue and worker.", 12f, muted, false).apply {
+            gravity = Gravity.CENTER
+            textAlignment = View.TEXT_ALIGNMENT_CENTER
+        })
+        page.addView(empty)
+    }
+
+    private fun library() {
+        page.addView(txt("MEDIA COLLECTION", 10f, cyan, true))
+        page.addView(txt("Library", 28f, ink, true, 5))
+        page.addView(txt("A clean home for the media you collect and organize.", 13f, muted, false, 18))
+        val hero = panel()
+        hero.addView(txt("JELLYFIN", 10f, cyan, true, 8))
+        hero.addView(txt("Your personal media space.", 21f, ink, true, 6))
+        hero.addView(txt("Jellyfin owns playback, transcoding, users and library scanning. Aurel manages its runtime and connects the download-to-library workflow.", 12f, muted, false, 14))
+        hero.addView(statusLine("Managed Jellyfin runtime", "INTEGRATION IN PROGRESS", amber))
+        page.addView(hero, params(-1, -2, 0, 18))
+        heading("Organizer", "LIBRARY PIPELINE")
+        val organizer = panel()
+        organizer.addView(infoRow("Completed downloads", "Import stage pending"))
+        organizer.addView(separator())
+        organizer.addView(infoRow("File organization", "Rules and collision handling pending"))
+        organizer.addView(separator())
+        organizer.addView(infoRow("Library refresh", "Jellyfin API integration pending"))
+        page.addView(organizer)
+        page.addView(txt("No sample media is shown. Your real library will appear after runtime and organizer integration.", 11f, muted, false, 16))
+    }
+
+    private fun settingsPage() {
+        page.addView(txt("PREFERENCES", 10f, cyan, true))
+        page.addView(txt("Settings", 28f, ink, true, 5))
+        page.addView(txt("Your server, network access and local data.", 13f, muted, false, 18))
+        heading("Control API", "NETWORK")
+        val api = panel()
+        api.addView(infoRow("API version", "v1"))
+        api.addView(separator())
+        api.addView(infoRow("Port", settings.port.toString()))
+        api.addView(separator())
+        api.addView(txt("Base URL", 11f, muted, true, 5))
+        api.addView(txt("http://" + (lanAddress() ?: "<device-ip>") + ":" + settings.port + "/api/v1", 12f, cyan, true, 10))
+        api.addView(txt("Bearer token", 11f, muted, true, 5))
+        api.addView(txt(if (revealToken) settings.token else "••••••••••••••••••••••••", 12f, ink, true, 10))
+        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        actions.addView(button(if (revealToken) "Hide token" else "Reveal token", false) {
+            revealToken = !revealToken
+            render()
+        }, LinearLayout.LayoutParams(0, dp(46), 1f))
+        actions.addView(button("Copy token", false) {
+            val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            clipboard.setPrimaryClip(ClipData.newPlainText("Aurel Server API token", settings.token))
+            Toast.makeText(this, "API token copied", Toast.LENGTH_SHORT).show()
+        }, LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginStart = dp(8) })
+        api.addView(actions)
+        page.addView(api, params(-1, -2, 0, 18))
+        heading("Application", "ABOUT AUREL")
+        val about = panel()
+        about.addView(infoRow("Product", "Aurel-Server"))
+        about.addView(separator())
+        about.addView(infoRow("Platform", "Android · Kotlin-first"))
+        about.addView(separator())
+        about.addView(infoRow("Storage strategy", "Local-first"))
+        about.addView(separator())
+        about.addView(infoRow("Arr integrations", "Not included"))
+        page.addView(about)
+        page.addView(txt("Keep your API token private. Use the API only on a trusted network until secure remote transport is configured.", 11f, muted, false, 14))
+    }
+
+    private fun metric(value: String, title: String, detail: String): View {
+        val card = panel()
+        card.addView(txt(value, 25f, cyan, true, 2))
+        card.addView(txt(title, 12f, ink, true, 4))
+        card.addView(txt(detail, 10f, muted, false))
+        return card
+    }
+
+    private fun service(name: String, description: String, port: String, state: String, code: String): View {
+        val card = panel()
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        row.addView(TextView(this).apply {
+            text = code; textSize = 12f; typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER; setTextColor(cyan); background = shape(Color.rgb(23, 57, 67), 13)
+        }, LinearLayout.LayoutParams(dp(44), dp(44)))
+        val block = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(11), 0, 0, 0)
+            addView(txt(name, 16f, ink, true, 3))
+            addView(txt(description, 10f, muted, false))
+        }
+        row.addView(block, LinearLayout.LayoutParams(0, -2, 1f))
+        row.addView(pill("SETUP", amber))
+        card.addView(row)
+        card.addView(separator())
+        card.addView(infoRow("Local port", port))
+        card.addView(txt(state, 11f, amber, true, 12))
+        card.addView(button("Runtime setup", false) {
+            Toast.makeText(this, "$name runtime is part of the managed-services milestone.", Toast.LENGTH_LONG).show()
+        })
+        return card
+    }
+
+    private fun engine(name: String, detail: String, state: String, color: Int, code: String): View {
+        val card = panel()
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        row.addView(TextView(this).apply {
+            text = code; textSize = 10f; typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER; setTextColor(cyan); background = shape(Color.rgb(23, 57, 67), 11)
+        }, LinearLayout.LayoutParams(dp(48), dp(42)))
+        val block = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(11), 0, 0, 0)
+            addView(txt(name, 14f, ink, true, 3))
+            addView(txt(detail, 10f, muted, false))
+        }
+        row.addView(block, LinearLayout.LayoutParams(0, -2, 1f))
+        card.addView(row)
+        card.addView(txt(state, 11f, color, true, 0).apply { setPadding(0, dp(12), 0, 0) })
+        return card
+    }
+
+    private fun heading(title: String, eyebrow: String) {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(2), 0, dp(9))
+        }
+        row.addView(txt(title, 17f, ink, true), LinearLayout.LayoutParams(0, -2, 1f))
+        row.addView(txt(eyebrow, 9f, muted, true))
+        page.addView(row, params(-1, -2, 0, 8))
+    }
+
+    private fun panel(background: android.graphics.drawable.Drawable? = shape(surface, 20)): LinearLayout =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+            this.background = background
+        }
+
+    private fun infoRow(title: String, value: String): View {
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        row.addView(txt(title, 12f, muted, false), LinearLayout.LayoutParams(0, -2, 1f))
+        row.addView(txt(value, 12f, ink, true))
+        return row
+    }
+
+    private fun statusLine(title: String, value: String, color: Int): View {
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        row.addView(txt(title, 12f, muted, false), LinearLayout.LayoutParams(0, -2, 1f))
+        row.addView(pill(value, color))
+        return row
+    }
+
+    private fun separator(): View = View(this).apply {
+        setBackgroundColor(line)
+        layoutParams = LinearLayout.LayoutParams(-1, dp(1)).apply {
+            topMargin = dp(11); bottomMargin = dp(11)
+        }
+    }
+
+    private fun txt(value: String, size: Float, color: Int, bold: Boolean, bottom: Int = 0): TextView =
+        TextView(this).apply {
+            text = value
+            textSize = size
+            setTextColor(color)
+            if (bold) typeface = Typeface.create("sans-serif", Typeface.BOLD)
+            includeFontPadding = true
+            if (bottom > 0) setPadding(0, 0, 0, dp(bottom))
+        }
+
+    private fun pill(value: String, color: Int): TextView = TextView(this).apply {
+        text = value
+        textSize = 9f
+        typeface = Typeface.DEFAULT_BOLD
+        setTextColor(color)
+        gravity = Gravity.CENTER
+        setPadding(dp(10), dp(6), dp(10), dp(6))
+        background = shape(Color.argb(30, Color.red(color), Color.green(color), Color.blue(color)), 30)
+    }
+
+    private fun button(title: String, primary: Boolean, action: () -> Unit): TextView =
+        TextView(this).apply {
+            text = title
+            textSize = 12f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            minHeight = dp(46)
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            setTextColor(if (primary) Color.rgb(5, 22, 29) else ink)
+            background = shape(if (primary) cyan else raised, 14)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { action() }
+        }
+
+    private fun shape(color: Int, radius: Int): GradientDrawable =
+        GradientDrawable().apply { setColor(color); cornerRadius = dp(radius).toFloat() }
+
+    private fun params(width: Int, height: Int, top: Int, bottom: Int): LinearLayout.LayoutParams =
+        LinearLayout.LayoutParams(width, height).apply {
+            if (top > 0) topMargin = dp(top)
+            if (bottom > 0) bottomMargin = dp(bottom)
+        }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    private fun startServer() {
+        ContextCompat.startForegroundService(this, Intent(this, ServerService::class.java))
+        serverRequested = true
+        getPreferences(MODE_PRIVATE).edit().putBoolean("server_requested", true).apply()
+        render()
+        Toast.makeText(this, "Starting Aurel control API", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun stopServer() {
+        stopService(Intent(this, ServerService::class.java))
+        serverRequested = false
+        getPreferences(MODE_PRIVATE).edit().putBoolean("server_requested", false).apply()
+        render()
+        Toast.makeText(this, "Stopping Aurel control API", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun lanAddress(): String? = try {
+        NetworkInterface.getNetworkInterfaces().toList()
+            .flatMap { it.inetAddresses.toList() }
+            .firstOrNull { it is Inet4Address && it.isSiteLocalAddress }
+            ?.hostAddress
+    } catch (_: Exception) { null }
 }
