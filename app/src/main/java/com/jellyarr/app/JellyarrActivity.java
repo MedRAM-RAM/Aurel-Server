@@ -1186,7 +1186,7 @@ public final class JellyarrActivity extends AppCompatActivity
         labelView.setIncludeFontPadding(false);
         labelView.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         labelView.setVisibility(View.GONE); // Full labels remain available to TalkBack via contentDescription.
-        tab.setTooltipText(I18n.tr(label));
+        ViewCompat.setTooltipText(tab, I18n.tr(label));
 
         parent.addView(tab, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
     }

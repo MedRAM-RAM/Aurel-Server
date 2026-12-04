@@ -57,10 +57,10 @@ public final class AppTheme {
         Context app = ctx.getApplicationContext() != null ? ctx.getApplicationContext() : ctx;
         SharedPreferences sp = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         mode = sp.getInt(KEY_MODE, MODE_LIGHT);
-        if (mode < MODE_SYSTEM || mode > MODE_AMOLED) mode = MODE_AMOLED;
+        if (mode < MODE_SYSTEM || mode > MODE_AMOLED) mode = MODE_LIGHT;
         accentIndex = sp.getInt(KEY_ACCENT, 1);
         if (accentIndex == ACCENT_DYNAMIC && !isDynamicAvailable()) accentIndex = 0;
-        if (accentIndex < ACCENT_DYNAMIC || accentIndex >= ACCENT_NAMES.length) accentIndex = 0;
+        if (accentIndex < ACCENT_DYNAMIC || accentIndex >= ACCENT_NAMES.length) accentIndex = 1;
 
         if (mode == MODE_LIGHT) {
             dark = false;
