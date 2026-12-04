@@ -2,84 +2,88 @@
 
 Updated: 2026-12-04
 
-Aurel-Server is the sole active Aurel product: a Kotlin-first Android application that runs a managed local media server stack and exposes a secure management API plus an integrated dashboard. The separate Aurel Android client is discontinued.
+Aurel-Server is the sole active Aurel product: a Kotlin-first Android application that runs the local-first download engine and exposes a management API plus an integrated dashboard. The separate Aurel Android client is discontinued.
 
 ## Owner-approved product scope
 
-Aurel-Server must provide one integrated experience for:
-- A **bundled, app-managed Jellyfin runtime** for library, playback, streaming, users and transcoding.
-- A **bundled, app-managed Transmission runtime** for torrent transfers and torrent RPC.
-- Stremio add-on discovery, metadata and stream resolution, with direct HTTP and torrent paths.
-- A durable local-first download engine for direct HTTP(S) transfers.
-- A safe organizer that imports completed downloads into Jellyfin library folders and triggers Jellyfin library refresh.
-- A professional dashboard in the Aurel-Server app for services, downloads, add-ons, organization and Jellyfin access.
+Aurel-Server provides one integrated management experience for:
+- A local Aurel control API and native Android dashboard.
+- A durable local-first direct HTTP(S) download queue and worker.
+- An external Transmission torrent backend controlled through its RPC API.
+- Stremio add-on discovery, metadata and stream resolution, with strict candidate classification before routing.
+- An external Jellyfin server integrated through its HTTP API only.
+- A Library Organizer that will safely import completed downloads into a configured Jellyfin-visible destination and request library refresh.
 - A versioned, bearer-authenticated API for local and authorized remote management.
 
 Explicitly out of scope:
+- Bundling, installing, launching or supervising Jellyfin.
+- Bundling or installing Transmission without a separate owner-approved and security-reviewed runtime plan.
 - All Arr services and integrations (Sonarr, Radarr, Lidarr, Readarr, Prowlarr and related orchestration).
 - A separate Aurel client application.
-- Reimplementing Jellyfin internals. Jellyfin itself owns playback, transcoding, library scanning/indexing, users and streaming; Aurel supervises its runtime and integrates through its local HTTP API.
+- Reimplementing Jellyfin internals. Jellyfin owns playback, transcoding, library scanning/indexing, users and streaming.
 
-## Runtime and process model
+## Service and process model
 
-- Jellyfin and Transmission are managed child processes under the Aurel foreground service.
-- Runtime assets are fetched on first setup from pinned, versioned sources; verify a pinned SHA-256 before extraction.
-- Extract only explicitly allowlisted runtime files into app-private storage. Reject path traversal, links and unexpected archive entries. Stream extraction and avoid storing a second full archive copy.
-- Keep binaries, libraries, configuration, databases and logs inside app-private storage. Never execute or load unverified content.
-- Supervise process start/stop, health, bounded log rotation, graceful shutdown, bounded termination and restart backoff.
-- Jellyfin connector targets the local managed Jellyfin instance (loopback); do not require a separately installed Jellyfin service.
-- Transmission RPC is the torrent control plane. Do not route torrent infohashes into the HTTP-only worker.
+- The Aurel API and local HTTP download worker run under the Android foreground service.
+- Jellyfin is an independent service selected/configured by the user. Aurel communicates with its HTTP API; it never installs or launches Jellyfin.
+- Transmission is an independent RPC endpoint. The current client negotiates its RPC session ID and communicates over HTTP(S); it does not install or launch Transmission.
+- Runtime installers or process supervisors for Jellyfin/Transmission are not part of the approved implementation.
+- Keep Aurel configuration, queue state, temporary files and logs under app-private storage unless the user explicitly selects a shared destination through an appropriate Android storage flow.
+- Never claim an external service is operational until a real HTTP/RPC response confirms it.
 
 ## Download paths
 
-1. Stremio DIRECT_HTTP candidates enter the durable HTTP queue/worker after URL/header validation.
-2. Stremio TORRENT candidates (infoHash and file selection metadata) go to Transmission through its RPC adapter.
-3. EXTERNAL_ONLY and UNSUPPORTED candidates are never sent to either download backend.
-4. Persist queue state and progress; support pause/resume/retry, bounded concurrency, crash recovery and safe destination paths.
-5. Completed downloads pass through the Organizer's staging, collision and atomic-import flow before appearing in Jellyfin libraries.
-6. After import, request a Jellyfin library refresh through the local Jellyfin API.
+1. Stremio DIRECT_HTTP candidates may enter the durable HTTP queue only after URL/header validation and user confirmation.
+2. Stremio TORRENT candidates (validated magnet infoHash and selection metadata) go to Transmission through its RPC adapter.
+3. EXTERNAL_ONLY and UNSUPPORTED candidates are not sent to either download backend.
+4. The current HTTP engine is single-transfer, bounded-memory, rejects redirects, stages partial data, validates Range responses and atomically finalizes completed files.
+5. Queue state and progress are persisted. On process restart, a stale DOWNLOADING record is recovered as PAUSED rather than reported as active.
+6. Completed downloads require a safe Organizer import step before they can be assumed visible to an external Jellyfin server.
+7. After import, request a Jellyfin library scan through its HTTP API.
 
 ## Engineering principles
 
 - Kotlin-first domain and orchestration code; Android APIs remain in platform adapters.
 - Prefer lightweight dependencies and platform/JDK APIs where practical.
-- Balance throughput with CPU, memory and storage use.
+- Balance throughput with CPU, memory, battery and storage use.
 - Persist durable state with schema versioning and safe atomic writes.
 - Authenticate management endpoints; never log tokens, API keys, authorization headers, signed source URLs or Transmission credentials.
-- Treat archives, remote metadata, stream URLs, torrent metadata and output paths as untrusted input.
-- Runtime installation must be integrity-checked and constrained to a strict file allowlist.
-- Target SDK 28 is a temporary, sideload-only compatibility choice if required for executing managed binaries from app-private storage. Keep compileSdk current and minSdk 26; document platform/security implications and validate on real devices. Do not claim Play Store suitability.
+- Encrypt Jellyfin API keys and Transmission passwords at rest with Android Keystore-backed encryption.
+- Treat remote metadata, stream URLs, torrent metadata and output paths as untrusted input.
+- Bound response bodies, transfer sizes, timeouts and logs.
+- Current Android baseline: minSdk 26, compileSdk 35, targetSdk 35. Do not lower targetSdk to enable bundled runtime execution.
 
 ## Current implementation baseline
 
-Merged:
-- Kotlin Android app foundation, foreground service and Ktor CIO API.
-- Bearer-token authentication and media request persistence/API.
-- Isolated Jellyfin and Stremio connector packages.
-- Durable download job model and atomic JSON store with crash recovery.
-- Bounded local-first HTTP download worker with staging, safe paths, pause/progress and resume validation.
-- Stremio DIRECT_HTTP-to-DownloadJob adapter.
-- Manual debug pre-release workflow and verified debug APK release.
+Implemented in the development branch:
+- Kotlin Android app foundation, foreground service and Ktor CIO management API.
+- Bearer-token authentication and media-request persistence/API.
+- Native Home, Downloads, Library and Settings dashboard.
+- Home health probe against the actual local Aurel API endpoint.
+- Atomic JSON download queue and a single-transfer HTTP worker hosted by the foreground service, with enqueue, pause, resume, retry, queue refresh and restart recovery.
+- External Jellyfin HTTP connector, encrypted API-key settings, connection validation, virtual-folder listing and library scan request.
+- Transmission RPC client with session-ID negotiation, optional Basic authentication, session information, live torrent listing, start/stop and magnet infoHash validation; encrypted password settings.
+- Unit tests for HTTP transfer, queue execution, Jellyfin connector and Transmission RPC.
 
-Not yet complete / not yet integrated end-to-end:
-- Bundled Jellyfin/Transmission runtime installer and process supervision.
-- Transmission RPC torrent backend and Stremio torrent adapter.
-- ServiceSupervisor integration into API and dashboard.
-- End-to-end wiring of download engines, Organizer and Jellyfin refresh.
-- Professional dashboard and real-device validation.
+Not yet complete / requires external or device validation:
+- Real-device validation of long-running downloads, pause/resume, Android foreground-service restrictions and OEM process management.
+- Real Jellyfin and Transmission server integration tests on the user's network.
+- Stremio add-on discovery, strict candidate classification and end-to-end routing.
+- Library Organizer with user-selected Jellyfin-visible destination, safe import, collision handling and completion journal.
+- Arabic/English localization, accessibility and profiling.
 
 ## Ownership and integration boundaries
 
-- **Claude Code:** managed runtime installer/supervisor in runtime/, Transmission RPC and torrent integration in transmission/, Android dashboard in ui/, and existing jellyfin/ and stremio/ packages. May make minimal manifest/build/ServerService lifecycle changes required by the supervisor; announce core touch points in Issue #5.
-- **ChatGPT:** versioned API/auth and shared contracts, direct HTTP queue/worker, Library Organizer/import pipeline, core integration outside Claude's agreed minimal lifecycle hook, architecture/docs and CI review.
+- **Claude Code:** Stremio discovery, add-on querying, metadata parsing and stream classification in `stremio/`. Agree on shared DTO changes in GitHub Issue #5 before editing them.
+- **ChatGPT:** Aurel API/auth, durable HTTP queue/worker, Transmission RPC client and UI integration, external Jellyfin HTTP connector/configuration, Library Organizer, service/dashboard integration, architecture/docs and CI review.
 - Shared DTOs and core routes require agreement in GitHub Issue #5 before cross-boundary changes.
-- Keep Jellyfin and Transmission embedded/managed; no Arr integrations and no separate client app.
+- PR #14 currently proposes Jellyfin runtime installation and process management, which conflicts with the approved architecture; do not merge it as-is. Review and extract only independently useful work that fits the external-service model.
 
 ## Milestones
 
-- **M1 — Managed services + dashboard:** first-run verified runtime installation; Jellyfin and Transmission supervised; dashboard shows real service health and start/stop state.
-- **M2 — Stremio downloads:** add-on search/stream resolution; DIRECT_HTTP through local HTTP worker; TORRENT through Transmission; visible progress and durable recovery.
-- **M3 — Library organization:** safe import into Jellyfin library folders, collision handling, completion journal and Jellyfin refresh.
-- **M4 — Product quality:** Arabic/English dashboard polish, accessibility, profiling, security review and device matrix.
+- **M1 — Dashboard and Aurel service:** real Aurel API health, secure settings, clear service lifecycle and responsive dashboard.
+- **M2 — Local-first downloads:** durable HTTP worker, Transmission RPC, Stremio classification/routing, progress and crash recovery.
+- **M3 — External library workflow:** user-selected Jellyfin-visible destination, safe import, collision handling, completion journal and Jellyfin library scan.
+- **M4 — Product quality:** Arabic/English localization, accessibility, profiling, security review and real-device validation matrix.
 
-Each milestone requires tests and a new debug pre-release built from merged default-branch code. JVM/CI success alone does not prove Android binary execution or real-device behavior.
+Each milestone requires tests and a new debug APK built from the exact final commit. JVM/CI success alone does not prove external-service compatibility or real-device behavior.
