@@ -81,7 +81,7 @@ class StremioAddonClientTest {
         assertEquals(StremioError.NOT_FOUND, (c.meta("movie", "missing") as StremioResult.Failure).reason)
         assertEquals(StremioError.INVALID_URL,
             (StremioAddonClient("ftp://x", Fake(emptyMap())).manifest() as StremioResult.Failure).reason)
-        val bad = StremioAddonClient("h", Fake(mapOf("manifest.json" to HttpReply(200, "<html>"))))
+        val bad = StremioAddonClient("http://h", Fake(mapOf("manifest.json" to HttpReply(200, "<html>"))))
         assertEquals(StremioError.BAD_RESPONSE, (bad.manifest() as StremioResult.Failure).reason)
     }
 }
