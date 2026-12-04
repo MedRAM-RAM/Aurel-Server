@@ -83,7 +83,7 @@ The published baseline contains the Android/Kotlin application, foreground `Serv
 - Jellyfin API keys are encrypted with AES-256-GCM using a key held by Android Keystore; only the server URL is stored as ordinary app-private preference data.
 - Device storage and LAN address snapshot; API port and bearer-token reveal/copy controls.
 - Transmission RPC can be configured with an optional username/password, negotiates the RPC session ID, checks server version, lists live torrents and supports start/stop. The password is encrypted with Android Keystore; no torrent is auto-added from an unclassified Stremio stream.
-- Direct HTTP enqueue/worker controls and library organizer remain clearly marked until connected to their live backend.
+- Direct HTTP downloads now enter a durable app-private queue and execute through a single-transfer worker hosted by the foreground service. The UI exposes enqueue, pause, resume, retry and manual queue refresh; interrupted jobs recover as paused. Library Organizer safe import remains pending.
 
 ### Backend milestones
 
@@ -92,12 +92,12 @@ The published baseline contains the Android/Kotlin application, foreground `Serv
 | Android app and Kotlin foundation | Present in baseline |
 | Aurel foreground service and Ktor API | Foundation present; verify on device |
 | Local media-request persistence | Foundation present |
-| Direct HTTP durable queue and recovery | Requires branch-level test/build verification |
+| Direct HTTP durable queue and recovery | Foreground-service worker, persisted progress, pause/resume/retry and restart recovery implemented; physical-device and long-running transfer validation pending |
 | Stremio discovery and stream classification | Connector foundation; end-to-end routing pending |
 | Transmission RPC | Session negotiation, authenticated connection, live torrent listing and start/stop implemented; real-server/device validation and torrent enqueue routing pending |
 | External Jellyfin HTTP API | URL/API-key setup, encrypted credential storage, connection validation and virtual-library listing implemented; physical-server validation pending |
 | Library Organizer | Safe import workflow pending; external Jellyfin library-scan API is available |
-| Live dashboard binding to backend state | Aurel API health and Transmission RPC/torrent controls connected; remaining backend bindings pending |
+| Live dashboard binding to backend state | Aurel API health, persisted download queue/controls and Transmission RPC/torrent controls connected; remaining backend bindings pending |
 | Arabic/English localization and accessibility pass | Pending |
 
 The exact state can change as commits land. Use CI results and tests from the current commit rather than treating this table as a release certification.
