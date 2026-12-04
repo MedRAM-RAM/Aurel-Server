@@ -79,7 +79,7 @@ class MainActivity : ComponentActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(10), dp(20), dp(20))
         }
-        scroll.addView(page, ScrollView.LayoutParams(-1, -2))
+        scroll.addView(page, ViewGroup.LayoutParams(-1, -2))
         rootContainer.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         navigationBar = bottomBar()
         rootContainer.addView(navigationBar, LinearLayout.LayoutParams(-1, dp(76)))
