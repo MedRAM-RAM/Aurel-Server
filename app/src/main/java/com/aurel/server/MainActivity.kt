@@ -31,6 +31,11 @@ import com.aurel.server.jellyfin.JellyfinResult
 import com.aurel.server.jellyfin.JellyfinSettings
 import com.aurel.server.jellyfin.JellyfinServerInfo
 import com.aurel.server.jellyfin.JellyfinLibrary
+import com.aurel.server.transmission.TransmissionRpcClient
+import com.aurel.server.transmission.TransmissionResult
+import com.aurel.server.transmission.TransmissionSettings
+import com.aurel.server.transmission.TransmissionSession
+import com.aurel.server.transmission.TransmissionTorrent
 import com.aurel.server.download.AtomicJsonDownloadStore
 import com.aurel.server.download.DownloadJob
 import com.aurel.server.download.DownloadStatus
@@ -58,6 +63,12 @@ class MainActivity : ComponentActivity() {
 
     private lateinit var settings: ServerSettings
     private val jellyfinSettings by lazy(LazyThreadSafetyMode.NONE) { JellyfinSettings(this) }
+    private val transmissionSettings by lazy(LazyThreadSafetyMode.NONE) { TransmissionSettings(this) }
+    private var transmissionBusy = false
+    private var transmissionStatus = "Not configured"
+    private var transmissionStatusColor = 0
+    private var transmissionSession: TransmissionSession? = null
+    private var transmissionTorrents: List<TransmissionTorrent> = emptyList()
     private var jellyfinBusy = false
     private var jellyfinStatus = "Not configured"
     private var jellyfinStatusColor = 0
@@ -258,7 +269,59 @@ class MainActivity : ComponentActivity() {
         page.addView(stats, params(-1, -2, 0, 18))
         heading("Download engines", "LOCAL WORKERS")
         page.addView(engine("Direct HTTP", "Durable queue and resumable transfer worker", "Queue storage available · worker integration pending", green, "HTTP"))
-        page.addView(engine("Torrent", "Transmission RPC and infoHash routing", "Transmission integration pending", amber, "TOR"))
+        page.addView(engine("Torrent", "Transmission RPC and infoHash routing", "Connection status is shown below", amber, "TOR"))
+        heading("Transmission RPC", "EXTERNAL TORRENT ENGINE")
+        val rpc = panel()
+        rpc.addView(statusLine("RPC connection", if (transmissionBusy) "CHECKING" else transmissionStatus.uppercase(Locale.US), if (transmissionBusy) amber else if (transmissionStatusColor != 0) transmissionStatusColor else amber))
+        val endpoint = EditText(this).apply {
+            setSingleLine(true); textSize = 13f; setTextColor(ink); setHintTextColor(muted)
+            hint = "http://127.0.0.1:9091/transmission/rpc"; setText(transmissionSettings.endpoint)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
+            background = shape(raised, 12); setPadding(dp(12), dp(12), dp(12), dp(12))
+        }
+        rpc.addView(txt("RPC endpoint", 11f, muted, true, 5))
+        rpc.addView(endpoint, params(-1, dp(46), 0, 8))
+        val username = EditText(this).apply {
+            setSingleLine(true); textSize = 13f; setTextColor(ink); setHintTextColor(muted)
+            hint = "Username (optional)"; setText(transmissionSettings.username)
+            background = shape(raised, 12); setPadding(dp(12), dp(12), dp(12), dp(12))
+        }
+        rpc.addView(txt("Username", 11f, muted, true, 5))
+        rpc.addView(username, params(-1, dp(46), 0, 8))
+        val password = EditText(this).apply {
+            setSingleLine(true); textSize = 13f; setTextColor(ink); setHintTextColor(muted)
+            hint = if (transmissionSettings.hasPassword) "Password saved securely · enter to replace" else "Password (optional)"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            background = shape(raised, 12); setPadding(dp(12), dp(12), dp(12), dp(12))
+        }
+        rpc.addView(txt("Password", 11f, muted, true, 5))
+        rpc.addView(password, params(-1, dp(46), 0, 10))
+        rpc.addView(button(if (transmissionBusy) "Connecting…" else "Save and test RPC", true) {
+            if (!transmissionBusy) connectTransmission(endpoint.text.toString(), username.text.toString(), password.text.toString())
+        })
+        if (transmissionSettings.hasPassword) rpc.addView(button("Forget saved RPC password", false) {
+            transmissionSettings.clearPassword(); transmissionStatus = "Password removed"; transmissionStatusColor = amber; render()
+        })
+        if (transmissionSession != null) {
+            rpc.addView(separator())
+            rpc.addView(infoRow("Transmission version", transmissionSession!!.version))
+            rpc.addView(infoRow("Download directory", transmissionSession!!.downloadDirectory))
+            rpc.addView(txt("Live torrents · " + transmissionTorrents.size, 13f, ink, true, 8))
+            if (transmissionTorrents.isEmpty()) rpc.addView(txt("No torrents returned by Transmission.", 11f, muted, false))
+            transmissionTorrents.forEach { torrent ->
+                val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+                val details = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(7), dp(8), dp(7)) }
+                details.addView(txt(torrent.name, 12f, ink, true, 3))
+                details.addView(txt(String.format(Locale.US, "%.1f%% · ↓ %s/s · ↑ %s/s", torrent.percentDone * 100.0, formatBytes(torrent.rateDownload), formatBytes(torrent.rateUpload)), 10f, muted, false))
+                row.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
+                row.addView(button(if (torrent.status == 0) "Start" else "Stop", false) {
+                    if (!transmissionBusy) setTorrentRunning(torrent.id, torrent.status == 0)
+                })
+                rpc.addView(row)
+                rpc.addView(separator())
+            }
+        }
+        page.addView(rpc, params(-1, -2, 0, 18))
         heading("Queue", "PERSISTED ACTIVITY")
         when {
             jobs == null -> {
@@ -286,6 +349,50 @@ class MainActivity : ComponentActivity() {
         page.addView(txt("Queue records are read from app-private storage. A saved DOWNLOADING state is not proof of an active worker process.", 10f, muted, false, 14))
     }
 
+    private fun connectTransmission(endpoint: String, username: String, enteredPassword: String) {
+        if (endpoint.isBlank()) { Toast.makeText(this, "Enter a Transmission RPC address", Toast.LENGTH_SHORT).show(); return }
+        transmissionBusy = true; transmissionStatus = "Connecting"; render()
+        Thread {
+            var session: TransmissionSession? = null
+            var torrents: List<TransmissionTorrent> = emptyList()
+            var failure: String? = null
+            try {
+                transmissionSettings.save(endpoint, username, enteredPassword)
+                val secret = if (enteredPassword.isNotEmpty()) enteredPassword else transmissionSettings.password()
+                val client = TransmissionRpcClient(endpoint, username, secret)
+                when (val result = client.sessionGet()) {
+                    is TransmissionResult.Ok -> { session = result.value; when (val list = client.torrents()) {
+                        is TransmissionResult.Ok -> torrents = list.value
+                        is TransmissionResult.Failure -> failure = list.message
+                    } }
+                    is TransmissionResult.Failure -> failure = result.message
+                }
+            } catch (_: Exception) { failure = "Could not save Transmission settings securely" }
+            runOnUiThread {
+                transmissionBusy = false; transmissionSession = session; transmissionTorrents = torrents
+                if (session != null && failure == null) { transmissionStatus = "Connected"; transmissionStatusColor = green }
+                else { transmissionStatus = failure ?: "Connection failed"; transmissionStatusColor = amber }
+                render(); Toast.makeText(this, transmissionStatus, Toast.LENGTH_LONG).show()
+            }
+        }.start()
+    }
+
+    private fun setTorrentRunning(id: Int, start: Boolean) {
+        if (transmissionBusy) return
+        transmissionBusy = true; render()
+        Thread {
+            val client = TransmissionRpcClient(transmissionSettings.endpoint, transmissionSettings.username, transmissionSettings.password())
+            val action = if (start) client.start(listOf(id)) else client.stop(listOf(id))
+            val list = if (action is TransmissionResult.Ok) client.torrents() else null
+            runOnUiThread {
+                transmissionBusy = false
+                if (list is TransmissionResult.Ok) { transmissionTorrents = list.value; transmissionStatus = "Connected"; transmissionStatusColor = green }
+                else if (action is TransmissionResult.Failure) { transmissionStatus = action.message; transmissionStatusColor = amber }
+                else if (list is TransmissionResult.Failure) { transmissionStatus = list.message; transmissionStatusColor = amber }
+                render()
+            }
+        }.start()
+    }
     private fun loadDownloads(): List<DownloadJob>? = try {
         downloadStore.list()
     } catch (_: Exception) {
