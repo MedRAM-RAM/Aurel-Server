@@ -26,6 +26,8 @@ import com.aurel.server.server.ServerSettings
 import com.aurel.server.download.AtomicJsonDownloadStore
 import com.aurel.server.download.DownloadJob
 import com.aurel.server.download.DownloadStatus
+import java.net.HttpURLConnection
+import java.net.URL
 import java.net.Inet4Address
 import java.net.NetworkInterface
 import java.util.Locale
@@ -53,6 +55,8 @@ class MainActivity : ComponentActivity() {
     private lateinit var navigationBar: View
     private var tab = 0
     private var serverRequested = false
+    private var apiReachable: Boolean? = null
+    private var apiCheckInFlight = false
     private var revealToken = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -93,7 +97,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (::page.isInitialized) render()
+        if (::page.isInitialized) {
+            render()
+            refreshApiStatus()
+        }
     }
 
     private fun topBar(): View {
@@ -172,14 +179,20 @@ class MainActivity : ComponentActivity() {
             intArrayOf(Color.rgb(13, 65, 77), Color.rgb(17, 39, 56), Color.rgb(20, 31, 47))
         ).apply { cornerRadius = dp(24).toFloat() })
         hero.addView(txt("AUREL SERVER", 10f, Color.rgb(146, 231, 235), true, 9))
-        hero.addView(txt(if (serverRequested) "Control API requested" else "Your server starts here", 22f, ink, true, 5))
+        val apiLabel = when (apiReachable) { true -> "Control API online"; false -> "Control API offline"; null -> "Checking control API…" }
+        val apiColor = if (apiReachable == true) green else amber
+        hero.addView(txt(apiLabel, 22f, ink, true, 5))
         hero.addView(txt(
-            if (serverRequested) "The Android foreground service has been asked to run."
-            else "Start the local control API whenever you are ready.",
+            when (apiReachable) {
+                true -> "The local health endpoint responded successfully."
+                false -> "No response from the local health endpoint. Start the server to make it available."
+                null -> "Checking the local health endpoint before reporting server status."
+            },
             12f, Color.rgb(190, 213, 222), false, 14
         ))
-        hero.addView(button(if (serverRequested) "Stop control API" else "Start control API", true) {
-            if (serverRequested) stopServer() else startServer()
+        hero.addView(statusLine("HTTP health check · 127.0.0.1:" + settings.port, if (apiReachable == true) "ONLINE" else if (apiReachable == false) "OFFLINE" else "CHECKING", apiColor))
+        hero.addView(button(if (apiReachable == true || serverRequested) "Stop control API" else "Start control API", true) {
+            if (apiReachable == true || serverRequested) stopServer() else startServer()
         })
         page.addView(hero, params(-1, -2, 0, 18))
 
@@ -487,17 +500,45 @@ class MainActivity : ComponentActivity() {
     private fun startServer() {
         ContextCompat.startForegroundService(this, Intent(this, ServerService::class.java))
         serverRequested = true
+        apiReachable = null
         getPreferences(MODE_PRIVATE).edit().putBoolean("server_requested", true).apply()
         render()
+        refreshApiStatus()
         Toast.makeText(this, "Starting Aurel control API", Toast.LENGTH_SHORT).show()
     }
 
     private fun stopServer() {
         stopService(Intent(this, ServerService::class.java))
         serverRequested = false
+        apiReachable = null
         getPreferences(MODE_PRIVATE).edit().putBoolean("server_requested", false).apply()
         render()
+        refreshApiStatus()
         Toast.makeText(this, "Stopping Aurel control API", Toast.LENGTH_SHORT).show()
+    }
+
+    /** The UI reports the API as online only after the real local health route responds. */
+    private fun refreshApiStatus() {
+        if (apiCheckInFlight) return
+        apiCheckInFlight = true
+        Thread {
+            val reachable = try {
+                val connection = URL("http://127.0.0.1:" + settings.port + "/api/v1/health").openConnection() as HttpURLConnection
+                connection.connectTimeout = 900
+                connection.readTimeout = 900
+                connection.requestMethod = "GET"
+                try { connection.responseCode == 200 } finally { connection.disconnect() }
+            } catch (_: Exception) {
+                false
+            }
+            runOnUiThread {
+                apiCheckInFlight = false
+                apiReachable = reachable
+                if (reachable) serverRequested = true
+                else if (!getPreferences(MODE_PRIVATE).getBoolean("server_requested", false)) serverRequested = false
+                render()
+            }
+        }.start()
     }
 
     private fun lanAddress(): String? = try {
