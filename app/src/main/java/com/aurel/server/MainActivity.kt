@@ -808,7 +808,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun stopServer() {
-        stopService(Intent(this, ServerService::class.java))
+        val intent = Intent(this, ServerService::class.java).setAction(ServerService.ACTION_STOP_API)
+        ContextCompat.startForegroundService(this, intent)
         serverRequested = false
         apiReachable = null
         getPreferences(MODE_PRIVATE).edit().putBoolean("server_requested", false).apply()
