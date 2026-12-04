@@ -24,7 +24,10 @@ data class MetaPreview(val id: String, val type: String, val name: String, val y
 
 data class Meta(val id: String, val type: String, val name: String, val description: String?, val releaseInfo: String?)
 
-/** What a stream can be used for. Only DIRECT_HTTP and TORRENT are downloadable. */
+/**
+ * What a stream can be used for. Only DIRECT_HTTP is downloadable for now; TORRENT is kept
+ * classified (infoHash/fileIdx) but must not enter the queue until a torrent-capable backend exists.
+ */
 enum class StreamKind { DIRECT_HTTP, TORRENT, EXTERNAL_ONLY, UNSUPPORTED }
 
 data class StreamCandidate(
@@ -36,7 +39,7 @@ data class StreamCandidate(
     val sizeBytes: Long? = null,
     val headers: Map<String, String> = emptyMap(),
 ) {
-    val downloadable: Boolean get() = kind == StreamKind.DIRECT_HTTP || kind == StreamKind.TORRENT
+    val downloadable: Boolean get() = kind == StreamKind.DIRECT_HTTP
 }
 
 sealed class StremioResult<out T> {

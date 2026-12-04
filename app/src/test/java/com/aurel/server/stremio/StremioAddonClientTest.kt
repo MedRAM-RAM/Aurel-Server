@@ -71,7 +71,7 @@ class StremioAddonClientTest {
         assertEquals("r", s[0].headers["Referer"])
         assertEquals("aabbccddeeff00112233445566778899aabbccdd", s[1].infoHash)
         assertEquals(2, s[1].fileIdx)
-        assertEquals(listOf(true, true, false, false, false, false), s.map { it.downloadable })
+        assertEquals(listOf(true, false, false, false, false, false), s.map { it.downloadable })
     }
 
     @Test fun unsupportedAndErrors() {
