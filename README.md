@@ -34,7 +34,7 @@ The Home dashboard brings the server state, service controls, active download su
 | **Jellyfin** | `8096` | Your library, playback and transcoding on every device |
 | **Transmission** | `9091` | The torrent downloader, with a native screen in the app |
 | Stremio addon | `7070` | Your Jellyfin library, catalogs and subtitles for Stremio and Nuvio |
-| Gateway | `7071` | `ping` and Transmission RPC for the Aurel app (home network only) |
+| Gateway | `7071` | Optional authenticated LAN API for server health and Transmission RPC; not required by the server UI |
 
 - **Finished downloads → library.** Video files in `Downloads/movies`, `Downloads/series` and `Downloads/torrents`
   are identified from their names, copied into `Movies/` and `TV/`, and Jellyfin is asked to rescan (every 10

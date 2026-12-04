@@ -469,6 +469,9 @@ public final class LibraryTabView {
         links.setMinLines(4);
         links.setMaxLines(8);
         links.setGravity(Gravity.TOP | Gravity.START);
+        // Magnet URIs and info hashes are machine text; keep their cursor and punctuation LTR in Arabic.
+        links.setTextDirection(View.TEXT_DIRECTION_LTR);
+        links.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         links.setTextSize(13f);
         links.setTypeface(android.graphics.Typeface.MONOSPACE);
         LinearLayout.LayoutParams linksLp = new LinearLayout.LayoutParams(-1, -2);
@@ -477,6 +480,8 @@ public final class LibraryTabView {
 
         final EditText folder = UiKit.input(act, tr("Download folder (optional)"));
         folder.setSingleLine(true);
+        folder.setTextDirection(View.TEXT_DIRECTION_LTR);
+        folder.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         folder.setText(MediaStorageManager.getInstance(act).getMovieDownloadsDir().getAbsolutePath());
         LinearLayout.LayoutParams folderLp = new LinearLayout.LayoutParams(-1, -2);
         folderLp.topMargin = dp(10);
