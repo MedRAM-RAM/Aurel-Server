@@ -511,23 +511,11 @@ public final class LibraryTabView {
         });
         Button add = UiKit.primary(act, tr("Add to downloads"), null);
         add.setOnClickListener(v -> {
-            final List<String> entries = new ArrayList<>();
-            for (String line : links.getText().toString().split("[\\r\\n]+")) {
-                String item = line.trim();
-                if (item.isEmpty()) continue;
-                if (item.matches("(?i)[0-9a-f]{40}") || item.matches("(?i)[a-z2-7]{32}")) {
-                    item = "magnet:?xt=urn:btih:" + item;
-                }
-                if (!(item.regionMatches(true, 0, "magnet:", 0, 7)
-                        || item.regionMatches(true, 0, "http://", 0, 7)
-                        || item.regionMatches(true, 0, "https://", 0, 8))) {
-                    toast(tr("Use a magnet link, HTTP(S) torrent URL or info hash."));
-                    return;
-                }
-                if (!entries.contains(item)) entries.add(item);
-            }
-            if (entries.isEmpty()) {
-                toast(tr("Paste at least one link or info hash."));
+            final List<String> entries;
+            try {
+                entries = TorrentInputParser.parseLines(links.getText().toString());
+            } catch (IllegalArgumentException invalidInput) {
+                toast(tr(invalidInput.getMessage()));
                 return;
             }
             final String destination = folder.getText().toString().trim();

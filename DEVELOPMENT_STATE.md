@@ -35,12 +35,19 @@ Development mode: autonomous, incremental, test-first where practical
 - [x] Phase 3 Aurora UI branch exists and is the active development base.
 - [x] Added persistent development-state file for cross-session continuity.
 - [ ] Review all dashboard and navigation screens for consistent design-system use.
+- [x] Extracted and unit-tested torrent input normalization/validation; wired it into the Add flow.
 - [ ] Audit setup wizard and service lifecycle against the current server-first architecture.
 - [ ] Audit Transmission, Jellyfin, Stremio addon and Gateway reliability.
 - [ ] Improve test coverage for critical service lifecycle and storage flows.
 - [ ] Validate full APK build and installation on a real ARM64 Android device.
 
 ## Session log
+### 2026-12-04 — Acquisition input validation
+- Added Kotlin `TorrentInputParser` to normalize 40-character hex and 32-character base32 BitTorrent info hashes, validate magnet `btih`/`btmh` identifiers and HTTP(S) URLs, and de-duplicate entries without changing input order.
+- Wired the Add tab to the parser and localized its validation messages in Arabic.
+- Added JVM unit tests for valid/invalid hashes, magnet identifiers, HTTP(S) URLs, blank input, and stable de-duplication.
+- Validation status: source and tests committed; CI test/build result pending.
+
 ### 2026-12-04 — Automation bootstrap
 - Added and merged autonomous workflow configuration via Aurel-Server PR #17; scheduled workflow is now on the default branch.
 - Configured Codex cycles every 15 minutes against this active feature branch, with persistent state and guarded workspace-only edits.
