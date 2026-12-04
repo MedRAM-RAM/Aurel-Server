@@ -41,6 +41,21 @@ class HttpDownloadWorkerTest {
         }
     }
 
+    @Test fun restartsCleanlyWhenServerIgnoresRange() {
+        val payload = "abcdefghij".toByteArray()
+        withServer({ request ->
+            assertTrue(request.contains("Range: bytes=4-", ignoreCase = true))
+            FakeResponse(200, body = payload)
+        }) { url ->
+            val job = activeJob(url)
+            val staging = java.io.File(temporary.root, "staging").apply { mkdirs() }
+            java.io.File(staging, "${job.id}.part").writeBytes(payload.copyOfRange(0, 4))
+            val result = worker().transfer(job)
+            assertArrayEquals(payload, result.file.readBytes())
+            assertEquals(payload.size.toLong(), result.bytesDownloaded)
+        }
+    }
+
     @Test fun rejectsRedirectsWithoutFollowingThem() {
         withServer({ FakeResponse(302, mapOf("Location" to "/internal")) }) { url ->
             try {
