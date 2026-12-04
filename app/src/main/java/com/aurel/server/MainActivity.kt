@@ -299,6 +299,7 @@ class MainActivity : ComponentActivity() {
         rpc.addView(button(if (transmissionBusy) "Connecting…" else "Save and test RPC", true) {
             if (!transmissionBusy) connectTransmission(endpoint.text.toString(), username.text.toString(), password.text.toString())
         })
+        if (endpoint.text.toString().startsWith("http://", true)) rpc.addView(txt("HTTP does not encrypt RPC traffic. Use HTTPS or a trusted local network, especially when authentication is enabled.", 10f, amber, false, 5))
         if (transmissionSettings.hasPassword) rpc.addView(button("Forget saved RPC password", false) {
             transmissionSettings.clearPassword(); transmissionStatus = "Password removed"; transmissionStatusColor = amber; render()
         })
