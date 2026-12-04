@@ -71,7 +71,7 @@ class DownloadEngine(
             store.update(running)
             var lastPersistedBytes = running.bytesDownloaded
             var lastPersistedAt = System.currentTimeMillis()
-            worker.transfer(
+            val transfer = worker.transfer(
                 running,
                 shouldPause = { pause.get() },
                 onProgress = { bytes, total ->
@@ -90,7 +90,8 @@ class DownloadEngine(
             val latest = store.get(id) ?: running
             if (latest.status == DownloadStatus.DOWNLOADING) {
                 val completed = latest.copy(
-                    bytesDownloaded = workerResultBytes(latest, id),
+                    bytesDownloaded = transfer.bytesDownloaded,
+                    totalBytes = transfer.totalBytes,
                     updatedAtEpochMs = System.currentTimeMillis(),
                 )
                 store.update(DownloadTransitions.complete(completed))
@@ -121,9 +122,4 @@ class DownloadEngine(
         executor.shutdown()
     }
 
-    private fun workerResultBytes(job: DownloadJob, id: String): Long {
-        // The worker has finalized the file; use its size as the authoritative completed byte count.
-        val completedFile = File(File(job.sourceUrl), id)
-        return store.get(id)?.totalBytes ?: store.get(id)?.bytesDownloaded ?: completedFile.length()
-    }
 }
