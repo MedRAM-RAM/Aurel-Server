@@ -4,6 +4,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.nio.file.Files
 import java.util.UUID
 
 data class DownloadTransferResult(
@@ -57,11 +58,13 @@ class HttpDownloadWorker(
         val stagingRoot = ensureDirectory(stagingDirectory)
         val destinationRoot = ensureDirectory(destinationDirectory)
         val rawPartial = File(stagingRoot, "${job.id}.part")
-        if (rawPartial.exists() && rawPartial.canonicalFile != rawPartial.absoluteFile.canonicalFile) {
+        if (Files.isSymbolicLink(rawPartial.toPath())) {
             throw DownloadTransferException("unsafe_staging_path")
         }
         val partial = rawPartial.canonicalFile
-        val destination = File(destinationRoot, job.fileName).canonicalFile
+        val rawDestination = File(destinationRoot, job.fileName)
+        if (Files.isSymbolicLink(rawDestination.toPath())) throw DownloadTransferException("unsafe_destination_path")
+        val destination = rawDestination.canonicalFile
         require(partial.parentFile == stagingRoot.canonicalFile) { "Invalid staging path" }
         require(destination.parentFile == destinationRoot.canonicalFile) { "Invalid destination path" }
         if (destination.exists()) throw DownloadTransferException("destination_exists")
