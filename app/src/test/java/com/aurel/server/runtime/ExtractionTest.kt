@@ -78,6 +78,20 @@ class ExtractionTest {
         ArchiveExtractor.extract(tar.inputStream(), tmp.newFolder("d")) { it }
     }
 
+    @Test(expected = IOException::class) fun symlinkToAbsoluteOutsidePathIsRejected() {
+        ArchiveExtractor.extract(TarBuilder().symlink("lib/x", "/system/bin/sh").bytes().inputStream(), tmp.newFolder("d")) { it }
+    }
+
+    @Test(expected = IOException::class) fun symlinkEscapingWithDotDotIsRejected() {
+        ArchiveExtractor.extract(TarBuilder().symlink("lib/x", "../../etc/passwd").bytes().inputStream(), tmp.newFolder("d")) { it }
+    }
+
+    @Test fun relativeSymlinkInsideIsAccepted() {
+        val dest = tmp.newFolder("d")
+        ArchiveExtractor.extract(TarBuilder().file("lib/a.so.1", "A".toByteArray()).symlink("lib/sub/a.so", "../a.so.1").bytes().inputStream(), dest) { it }
+        assertTrue(java.nio.file.Files.isSymbolicLink(File(dest, "lib/sub/a.so").toPath()))
+    }
+
     @Test(expected = IOException::class) fun writeThroughSymlinkIsRejected() {
         val tar = TarBuilder().symlink("link", "/tmp").file("link/evil", "x".toByteArray()).bytes()
         ArchiveExtractor.extract(tar.inputStream(), tmp.newFolder("d")) { it }

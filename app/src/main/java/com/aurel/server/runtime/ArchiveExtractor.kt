@@ -17,6 +17,8 @@ object ArchiveExtractor {
         input: InputStream,
         dest: File,
         rewriteLink: (String) -> String = { it },
+        /** Absolute symlink targets are accepted only beneath this directory (default: [dest]). */
+        allowedAbsoluteRoot: File = dest,
         map: (String) -> String?,
     ): Int {
         val root = dest.canonicalFile
@@ -35,7 +37,11 @@ object ArchiveExtractor {
                 '2' -> {
                     canonical.parentFile?.mkdirs()
                     Files.deleteIfExists(canonical.toPath())
-                    Files.createSymbolicLink(canonical.toPath(), Paths.get(rewriteLink(entry.linkName)))
+                    val linkTarget = rewriteLink(entry.linkName)
+                    if (!linkStaysInside(canonical.parentFile ?: root, linkTarget, root, allowedAbsoluteRoot.canonicalFile)) {
+                        throw IOException("Archive symlink points outside the runtime")
+                    }
+                    Files.createSymbolicLink(canonical.toPath(), Paths.get(linkTarget))
                 }
                 '1' -> {
                     val src = File(root, normalize(entry.linkName))
@@ -54,6 +60,14 @@ object ArchiveExtractor {
             }
         }
         return files
+    }
+
+    /** Relative targets must resolve inside [root]; absolute ones inside [allowedAbsoluteRoot]. */
+    internal fun linkStaysInside(linkDir: File, target: String, root: File, allowedAbsoluteRoot: File): Boolean {
+        if (target.isEmpty()) return false
+        val base = if (target.startsWith("/")) allowedAbsoluteRoot else root
+        val resolved = if (target.startsWith("/")) File(target).toPath().normalize() else linkDir.toPath().resolve(target).normalize()
+        return resolved.startsWith(base.toPath())
     }
 
     /** Strips "./" and leading slashes; rejects ".." segments. */

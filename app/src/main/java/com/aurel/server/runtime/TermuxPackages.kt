@@ -126,7 +126,7 @@ class TermuxInstaller(
                 name == "data.tar" -> data
                 else -> throw IOException("Unsupported package compression: $name")
             }
-            ArchiveExtractor.extract(tar, dest,
+            ArchiveExtractor.extract(tar, dest, allowedAbsoluteRoot = prefix,
                 rewriteLink = { t -> if (t.startsWith(TERMUX_PREFIX)) prefix.path + "/" + t.removePrefix(TERMUX_PREFIX) else t },
             ) { n -> n.takeIf { it.startsWith(TERMUX_REL) }?.removePrefix(TERMUX_REL)?.takeIf { it.isNotEmpty() } }
             handled = true
