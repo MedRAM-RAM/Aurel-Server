@@ -81,6 +81,8 @@ class JellyfinConnector(
         }
         val reply = try {
             transport.request(method, root + path, if (authenticated) headers() else mapOf("Accept" to "application/json"))
+        } catch (e: ResponseTooLargeException) {
+            return JellyfinResult.Failure(JellyfinError.BAD_RESPONSE, "Jellyfin response is too large")
         } catch (e: IOException) {
             return JellyfinResult.Failure(JellyfinError.UNREACHABLE, "Jellyfin is unreachable")
         }

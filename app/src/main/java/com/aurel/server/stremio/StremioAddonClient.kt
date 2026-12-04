@@ -1,6 +1,7 @@
 package com.aurel.server.stremio
 
 import com.aurel.server.jellyfin.HttpTransport
+import com.aurel.server.jellyfin.ResponseTooLargeException
 import com.aurel.server.jellyfin.UrlConnectionTransport
 import org.json.JSONArray
 import org.json.JSONException
@@ -90,6 +91,8 @@ class StremioAddonClient(
         val root = base ?: return StremioResult.Failure(StremioError.INVALID_URL, "Invalid add-on address")
         val reply = try {
             transport.request("GET", root + path, mapOf("Accept" to "application/json"))
+        } catch (e: ResponseTooLargeException) {
+            return StremioResult.Failure(StremioError.BAD_RESPONSE, "Add-on response is too large")
         } catch (e: IOException) {
             return StremioResult.Failure(StremioError.UNREACHABLE, "Add-on is unreachable")
         }
@@ -123,6 +126,34 @@ class StremioAddonClient(
             return "$scheme://$host$port$path"
         }
 
+        /** Only request headers a CDN legitimately needs; everything else is dropped. */
+        private val HEADER_ALLOWLIST = setOf("user-agent", "referer", "origin", "accept", "accept-language")
+        private const val MAX_HEADERS = 8
+        private const val MAX_HEADER_VALUE = 1024
+        private val TOKEN = Regex("[A-Za-z0-9!#$%&'*+.^_`|~-]+")
+
+        /** http(s) with a host and no user-info; anything malformed is rejected. */
+        internal fun isSafeHttpUrl(raw: String): Boolean {
+            if (raw.any { it.code < 0x21 || it.code == 0x7f }) return false
+            val uri = try { URI(raw) } catch (e: Exception) { return false }
+            val scheme = uri.scheme?.lowercase()
+            return (scheme == "http" || scheme == "https") && !uri.host.isNullOrEmpty() && uri.userInfo == null
+        }
+
+        /** Strict allowlist: valid name, no control characters, bounded size and count. */
+        internal fun safeHeaders(h: JSONObject?): Map<String, String> {
+            if (h == null) return emptyMap()
+            val out = LinkedHashMap<String, String>()
+            for (name in h.keys()) {
+                if (out.size >= MAX_HEADERS) break
+                if (name.lowercase() !in HEADER_ALLOWLIST || !TOKEN.matches(name)) continue
+                val value = h.optString(name)
+                if (value.isEmpty() || value.length > MAX_HEADER_VALUE || value.any { it.code < 0x20 && it != '\t' || it.code == 0x7f }) continue
+                out[name] = value
+            }
+            return out
+        }
+
         /** Decides what the download engine may do with a stream. */
         internal fun classify(s: JSONObject): StreamCandidate {
             val title = s.optString("title").ifEmpty { s.optString("name") }
@@ -131,10 +162,9 @@ class StremioAddonClient(
             val url = s.optString("url").ifEmpty { null }
             val hash = s.optString("infoHash").lowercase().ifEmpty { null }
             return when {
-                url != null && (url.startsWith("https://") || url.startsWith("http://")) -> {
+                url != null && isSafeHttpUrl(url) -> {
                     val h = hints?.optJSONObject("proxyHeaders")?.optJSONObject("request")
-                    val headers = h?.keys()?.asSequence()?.associateWith { h.optString(it) }.orEmpty()
-                    StreamCandidate(title, StreamKind.DIRECT_HTTP, url = url, sizeBytes = size, headers = headers)
+                    StreamCandidate(title, StreamKind.DIRECT_HTTP, url = url, sizeBytes = size, headers = safeHeaders(h))
                 }
                 hash != null && Regex("[0-9a-f]{40}").matches(hash) ->
                     StreamCandidate(title, StreamKind.TORRENT, infoHash = hash,

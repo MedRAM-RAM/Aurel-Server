@@ -80,3 +80,50 @@ class JellyfinConnectorTest {
             (JellyfinConnector("host", "k", Fake(mapOf("GET Library/VirtualFolders" to HttpReply(500, "")))).libraries() as JellyfinResult.Failure).reason)
     }
 }
+
+class ResponseLimitTest {
+    @Test fun readLimitedAcceptsUpToLimit() {
+        assertEquals(10, ByteArray(10).inputStream().readLimited(10).size)
+    }
+
+    @Test(expected = ResponseTooLargeException::class)
+    fun readLimitedRejectsOverLimit() {
+        ByteArray(11).inputStream().readLimited(10)
+    }
+
+    private fun serve(body: ByteArray, declareLength: Boolean): Pair<com.sun.net.httpserver.HttpServer, String> {
+        val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/") { ex ->
+            if (declareLength) ex.sendResponseHeaders(200, body.size.toLong()) else ex.sendResponseHeaders(200, 0)
+            ex.responseBody.use { it.write(body) }
+        }
+        server.start()
+        return server to "http://127.0.0.1:${server.address.port}/x"
+    }
+
+    @Test fun transportRejectsOversizedBodyWithAndWithoutContentLength() {
+        for (declared in listOf(true, false)) {
+            val (server, url) = serve(ByteArray(2_000), declared)
+            try {
+                val t = UrlConnectionTransport(maxResponseBytes = 1_000)
+                try { t.request("GET", url, emptyMap()); org.junit.Assert.fail("expected limit") }
+                catch (e: ResponseTooLargeException) { /* expected */ }
+            } finally { server.stop(0) }
+        }
+    }
+
+    @Test fun transportReadsBodyWithinLimit() {
+        val (server, url) = serve("""{"ok":1}""".toByteArray(), true)
+        try {
+            assertEquals("""{"ok":1}""", UrlConnectionTransport(maxResponseBytes = 1_000).request("GET", url, emptyMap()).body)
+        } finally { server.stop(0) }
+    }
+
+    @Test fun connectorMapsOversizedToBadResponse() {
+        val t = object : HttpTransport {
+            override fun request(method: String, url: String, headers: Map<String, String>): HttpReply =
+                throw ResponseTooLargeException(1)
+        }
+        assertEquals(JellyfinError.BAD_RESPONSE, (JellyfinConnector("host", "k", t).serverInfo() as JellyfinResult.Failure).reason)
+    }
+}

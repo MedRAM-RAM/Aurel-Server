@@ -84,4 +84,35 @@ class StremioAddonClientTest {
         val bad = StremioAddonClient("http://h", Fake(mapOf("manifest.json" to HttpReply(200, "<html>"))))
         assertEquals(StremioError.BAD_RESPONSE, (bad.manifest() as StremioResult.Failure).reason)
     }
+
+    @Test fun unsafeUrlsAreUnsupported() {
+        for (u in listOf("https://user:pw@cdn/x.mkv", "http:///x.mkv", "HTTP://", "https://cdn/a b.mkv", "https://cdn/\u0000x", "ftp://cdn/x")) {
+            val k = StremioAddonClient.classify(org.json.JSONObject().put("title", "t").put("url", u)).kind
+            assertEquals(u, StreamKind.UNSUPPORTED, k)
+        }
+        assertEquals(StreamKind.DIRECT_HTTP,
+            StremioAddonClient.classify(org.json.JSONObject().put("url", "HTTPS://cdn.example/x.mkv")).kind)
+    }
+
+    @Test fun unsafeHeadersAreDropped() {
+        val h = org.json.JSONObject()
+            .put("Referer", "https://r").put("user-agent", "UA")
+            .put("Authorization", "Bearer x").put("Host", "evil").put("Cookie", "a=b")
+            .put("Transfer-Encoding", "chunked").put("Connection", "close")
+            .put("Origin", "bad\r\nX-Injected: 1").put("Accept", "")
+            .put("Accept-Language", "x".repeat(2000))
+        val hints = org.json.JSONObject().put("proxyHeaders", org.json.JSONObject().put("request", h))
+        val c = StremioAddonClient.classify(
+            org.json.JSONObject().put("url", "https://cdn/x.mkv").put("behaviorHints", hints))
+        assertEquals(StreamKind.DIRECT_HTTP, c.kind)
+        assertEquals(setOf("Referer", "user-agent"), c.headers.keys)
+    }
+
+    @Test fun oversizedAddonResponseIsBadResponse() {
+        val t = object : HttpTransport {
+            override fun request(method: String, url: String, headers: Map<String, String>): HttpReply =
+                throw com.aurel.server.jellyfin.ResponseTooLargeException(1)
+        }
+        assertEquals(StremioError.BAD_RESPONSE, (StremioAddonClient("http://h", t).manifest() as StremioResult.Failure).reason)
+    }
 }

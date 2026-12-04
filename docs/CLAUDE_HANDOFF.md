@@ -23,8 +23,7 @@ Updated 2026-12-04
 - Random 256-bit bearer token persisted in app-private preferences.
 - GitHub Actions installs Android platform 35/build-tools 35.0.0, runs unit tests and assembles a debug APK.
 - Latest post-hardening CI run before PR #2 merge: run 47350482061, Android job SUCCESS; unit tests and debug APK build both succeeded.
-- Aurel client: six gateway unit tests; PR #1 merged as dd6b9f1009067f316599287751ccf695747da49c. Beta APK 0.2.1 build 5: https://github.com/MedRAM-RAM/Aurel/releases/tag/build-5-0.2.1
-- Current Aurel client is Rust/Dioxus; any Kotlin migration is gradual and separate from this server rewrite.
+- (Discontinued, history only) Aurel client: six gateway unit tests; PR #1 merged as dd6b9f1009067f316599287751ccf695747da49c. Beta APK 0.2.1 build 5: https://github.com/MedRAM-RAM/Aurel/releases/tag/build-5-0.2.1
 
 ## Current media stage (feature/media-manager-storage-v1)
 - Added MediaRequest domain model for movie/series requests, with validation, UUID identity and timestamps.
@@ -58,17 +57,15 @@ Updated 2026-12-04
 |---|---|---|---|
 | Kotlin server foundation and core API | ChatGPT | server runtime, foreground service, API base | Merged |
 | CI and API auth tests | ChatGPT | workflow and API test coverage | Merged |
-| Media Manager + persistence | ChatGPT | media/ and storage/ packages, request lifecycle and API contract | In CI review |
+| Media Manager + persistence | ChatGPT | media/ and storage/ packages, request lifecycle and API contract | Merged (#4) |
 | Jellyfin connector | Claude Code | jellyfin/ package only; HTTP API client, connection validation, library discovery/refresh | In review: PR #7 (connector + tests, CI green). Not wired to API/storage |
 | Local-first Download Engine | ChatGPT | queue, progress, retries, pause/resume, recovery | Planned |
 | Stremio Add-on Engine | Claude Code | stremio/ package; manifests/catalog/meta/stream resources | In review: PR #7 (client + stream classification; only DIRECT_HTTP downloadable). Not wired to API/storage |
 | Library Organizer | ChatGPT | safe path validation, planning, atomic import and recovery | Planned |
-| Aurel client integration | Both | stable API contract first; coordinate before editing Aurel repo | Planned |
 
 ## Next steps
 1. Complete CI validation and merge the Media Manager + persistence stage.
 2. Agree on Jellyfin connector DTOs/interfaces; Claude Code can then work in jellyfin/ without touching core API/storage.
 3. Implement local-first Download Engine with durable queue state, pause/resume, retries and crash recovery.
 4. Implement Stremio add-on support and safe Library Organizer.
-5. Integrate Aurel client with the stable versioned API.
 6. Profile CPU/memory/storage use and run end-to-end validation before release.
