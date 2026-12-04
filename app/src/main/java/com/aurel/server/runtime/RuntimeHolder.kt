@@ -20,9 +20,10 @@ object RuntimeHolder {
         val keepLibs: () -> Set<String> = {
             app.assets.open("jellyfin-runtime-libs.txt").bufferedReader().readLines().filter { it.isNotBlank() }.toSet()
         }
+        val abi = { android.os.Build.SUPPORTED_ABIS.contains("arm64-v8a") }
         return RuntimeSupervisor(listOf(
-            JellyfinService(l, RuntimeInstaller(l), keepLibs),
-            TransmissionService(l, TermuxInstaller()),
+            JellyfinService(l, RuntimeInstaller(l), keepLibs, abi),
+            TransmissionService(l, TermuxInstaller(), abi),
         ))
     }
 

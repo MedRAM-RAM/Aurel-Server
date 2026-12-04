@@ -18,6 +18,10 @@ interface ManagedService {
     val startupTimeoutMs: Long
 }
 
+internal fun requireArm64(supported: () -> Boolean) {
+    if (!supported()) throw IOException("This device is not arm64: Jellyfin and Transmission need a 64-bit ARM phone or tablet")
+}
+
 private fun httpStatus(url: String): Int? = try {
     UrlConnectionTransport(connectTimeoutMs = 1500, readTimeoutMs = 3000, maxResponseBytes = 64 * 1024)
         .request("GET", url, emptyMap()).status
@@ -27,6 +31,7 @@ class JellyfinService(
     private val layout: RuntimeLayout,
     private val installer: RuntimeInstaller,
     private val keepLibs: () -> Set<String>,
+    private val abiSupported: () -> Boolean = { true },
 ) : ManagedService {
     override val id = ServiceIds.JELLYFIN
     override val name = "Jellyfin"
@@ -36,8 +41,10 @@ class JellyfinService(
 
     override fun installed() = layout.jellyfinInstalled()
 
-    override fun install(progress: ProgressListener) =
+    override fun install(progress: ProgressListener) {
+        requireArm64(abiSupported)
         installer.installJellyfin(JellyfinRuntimeSource.PARTS, keepLibs(), JellyfinRuntimeSource.LABEL, progress)
+    }
 
     override fun prepare(): LaunchSpec {
         listOf(layout.jellyfinData, layout.jellyfinConfig, layout.jellyfinCache, layout.jellyfinLog,
@@ -51,6 +58,7 @@ class JellyfinService(
 class TransmissionService(
     private val layout: RuntimeLayout,
     private val termux: TermuxInstaller,
+    private val abiSupported: () -> Boolean = { true },
 ) : ManagedService {
     override val id = ServiceIds.TRANSMISSION
     override val name = "Transmission"
@@ -60,6 +68,7 @@ class TransmissionService(
     override fun installed() = layout.transmissionInstalled()
 
     override fun install(progress: ProgressListener) {
+        requireArm64(abiSupported)
         termux.install("transmission", layout.txPrefix, progress)
         layout.markTransmissionInstalled("termux-main transmission")
     }
