@@ -73,6 +73,16 @@ class ServerService : Service() {
         return START_STICKY
     }
 
+    /** Android 15+ enforces a six-hour daily limit for target-35 dataSync FGS. */
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        getSharedPreferences("aurel_service_state", MODE_PRIVATE)
+            .edit().putBoolean("api_enabled", false).apply()
+        downloads?.close()
+        api?.stop()
+        api = null
+        stopSelf(startId)
+    }
+
     override fun onDestroy() {
         downloads?.close()
         downloads = null
