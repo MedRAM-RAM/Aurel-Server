@@ -16,6 +16,7 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -25,6 +26,11 @@ import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import com.aurel.server.server.ServerService
 import com.aurel.server.server.ServerSettings
+import com.aurel.server.jellyfin.JellyfinConnector
+import com.aurel.server.jellyfin.JellyfinResult
+import com.aurel.server.jellyfin.JellyfinSettings
+import com.aurel.server.jellyfin.JellyfinServerInfo
+import com.aurel.server.jellyfin.JellyfinLibrary
 import com.aurel.server.download.AtomicJsonDownloadStore
 import com.aurel.server.download.DownloadJob
 import com.aurel.server.download.DownloadStatus
@@ -51,6 +57,12 @@ class MainActivity : ComponentActivity() {
     private val amber = Color.rgb(245, 184, 89)
 
     private lateinit var settings: ServerSettings
+    private val jellyfinSettings by lazy(LazyThreadSafetyMode.NONE) { JellyfinSettings(this) }
+    private var jellyfinBusy = false
+    private var jellyfinStatus = "Not configured"
+    private var jellyfinStatusColor = 0
+    private var jellyfinServerInfo: JellyfinServerInfo? = null
+    private var jellyfinLibraries: List<JellyfinLibrary> = emptyList()
     private val downloadStore by lazy(LazyThreadSafetyMode.NONE) { AtomicJsonDownloadStore(filesDir) }
     private lateinit var page: LinearLayout
     private lateinit var rootContainer: LinearLayout
@@ -319,22 +331,97 @@ class MainActivity : ComponentActivity() {
     private fun library() {
         page.addView(txt("MEDIA COLLECTION", 10f, cyan, true))
         page.addView(txt("Library", 28f, ink, true, 5))
-        page.addView(txt("A clean home for the media you collect and organize.", 13f, muted, false, 18))
+        page.addView(txt("Connect to your existing Jellyfin server. Playback and transcoding remain managed by Jellyfin.", 13f, muted, false, 18))
         val hero = panel()
-        hero.addView(txt("JELLYFIN", 10f, cyan, true, 8))
-        hero.addView(txt("Your personal media space.", 21f, ink, true, 6))
-        hero.addView(txt("Jellyfin owns playback, transcoding, users and library scanning. It remains an external media server; Aurel connects through its HTTP API and does not install or launch Jellyfin.", 12f, muted, false, 14))
-        hero.addView(statusLine("External Jellyfin connection", "INTEGRATION IN PROGRESS", amber))
+        hero.addView(txt("JELLYFIN · EXTERNAL SERVER", 10f, cyan, true, 8))
+        hero.addView(txt(jellyfinServerInfo?.name ?: "Your personal media space.", 21f, ink, true, 6))
+        hero.addView(txt("Enter the server address and API key. The key is encrypted with Android Keystore and is never shown again after saving.", 12f, muted, false, 12))
+        hero.addView(statusLine("Connection", if (jellyfinBusy) "CHECKING" else jellyfinStatus.uppercase(Locale.US), if (jellyfinBusy) amber else if (jellyfinStatusColor != 0) jellyfinStatusColor else amber))
+        val address = EditText(this).apply {
+            setSingleLine(true); textSize = 13f; setTextColor(ink); setHintTextColor(muted)
+            hint = "http://192.168.1.10:8096"; setText(jellyfinSettings.baseUrl)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
+            background = shape(raised, 12); setPadding(dp(12), dp(12), dp(12), dp(12))
+        }
+        hero.addView(txt("Jellyfin server URL", 11f, muted, true, 5))
+        hero.addView(address, params(-1, dp(48), 0, 10))
+        val key = EditText(this).apply {
+            setSingleLine(true); textSize = 13f; setTextColor(ink); setHintTextColor(muted)
+            hint = if (jellyfinSettings.hasApiKey) "API key saved securely · enter to replace" else "Jellyfin API key"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            background = shape(raised, 12); setPadding(dp(12), dp(12), dp(12), dp(12))
+        }
+        hero.addView(txt("API key", 11f, muted, true, 5))
+        hero.addView(key, params(-1, dp(48), 0, 10))
+        hero.addView(button(if (jellyfinBusy) "Connecting…" else "Save and test connection", true) {
+            if (!jellyfinBusy) connectJellyfin(address.text.toString(), key.text.toString())
+        })
+        if (jellyfinSettings.baseUrl.startsWith("http://", true)) {
+            hero.addView(txt("HTTP is not encrypted. Use HTTPS when connecting over an untrusted network; HTTP is intended for trusted local networks.", 10f, amber, false, 4))
+        }
+        if (jellyfinSettings.hasApiKey) {
+            hero.addView(button("Forget saved API key", false) {
+                jellyfinSettings.clear(); jellyfinStatus = "Credentials removed"; jellyfinStatusColor = amber
+                jellyfinServerInfo = null; jellyfinLibraries = emptyList(); render()
+            })
+        }
         page.addView(hero, params(-1, -2, 0, 18))
+        if (jellyfinServerInfo != null) {
+            heading("Your libraries", "JELLYFIN COLLECTIONS")
+            if (jellyfinLibraries.isEmpty()) {
+                page.addView(panel().apply { addView(txt("No virtual folders were returned by Jellyfin.", 12f, muted, false)) })
+            } else jellyfinLibraries.forEach { lib ->
+                val card = panel()
+                card.addView(txt(lib.name, 15f, ink, true, 4))
+                card.addView(txt((lib.type ?: "Mixed collection") + " · " + lib.locations.size + " media paths", 11f, muted, false))
+                page.addView(card, params(-1, -2, 0, 8))
+            }
+        }
         heading("Organizer", "LIBRARY PIPELINE")
         val organizer = panel()
         organizer.addView(infoRow("Completed downloads", "Import stage pending"))
         organizer.addView(separator())
         organizer.addView(infoRow("File organization", "Rules and collision handling pending"))
         organizer.addView(separator())
-        organizer.addView(infoRow("Library refresh", "Jellyfin API integration pending"))
+        organizer.addView(infoRow("Library refresh", "Next integration step"))
         page.addView(organizer)
-        page.addView(txt("No sample media is shown. Your real library will appear after runtime and organizer integration.", 11f, muted, false, 16))
+    }
+
+    private fun connectJellyfin(url: String, enteredKey: String) {
+        if (url.isBlank()) { Toast.makeText(this, "Enter a Jellyfin server address", Toast.LENGTH_SHORT).show(); return }
+        jellyfinBusy = true; jellyfinStatus = "Connecting"; render()
+        Thread {
+            var info: JellyfinServerInfo? = null
+            var libraries: List<JellyfinLibrary> = emptyList()
+            var failure: String? = null
+            try {
+                if (enteredKey.isNotBlank()) jellyfinSettings.save(url, enteredKey) else jellyfinSettings.updateUrl(url)
+                val storedKey = jellyfinSettings.apiKey()
+                if (storedKey.isNullOrBlank()) {
+                    val public = JellyfinConnector(url, "").serverInfo()
+                    failure = when (public) {
+                        is JellyfinResult.Ok -> "Server found (${public.value.name}); add an API key to authenticate"
+                        is JellyfinResult.Failure -> public.message
+                    }
+                } else {
+                    val connector = JellyfinConnector(url, storedKey)
+                    when (val result = connector.validateConnection()) {
+                        is JellyfinResult.Ok -> { info = result.value; when (val found = connector.libraries()) {
+                            is JellyfinResult.Ok -> libraries = found.value
+                            is JellyfinResult.Failure -> failure = found.message
+                        } }
+                        is JellyfinResult.Failure -> failure = result.message
+                    }
+                }
+            } catch (_: Exception) { failure = "Could not save Jellyfin settings securely" }
+            runOnUiThread {
+                jellyfinBusy = false; jellyfinServerInfo = info; jellyfinLibraries = libraries
+                if (info != null && failure == null) { jellyfinStatus = "Connected"; jellyfinStatusColor = green }
+                else { jellyfinStatus = failure ?: "Connection failed"; jellyfinStatusColor = amber }
+                render()
+                Toast.makeText(this, jellyfinStatus, Toast.LENGTH_LONG).show()
+            }
+        }.start()
     }
 
     private fun settingsPage() {
