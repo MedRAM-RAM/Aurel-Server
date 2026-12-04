@@ -91,15 +91,31 @@ class ResponseLimitTest {
         ByteArray(11).inputStream().readLimited(10)
     }
 
-    private fun serve(body: ByteArray, declareLength: Boolean): Pair<com.sun.net.httpserver.HttpServer, String> {
-        val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
-        server.createContext("/") { ex ->
-            if (declareLength) ex.sendResponseHeaders(200, body.size.toLong()) else ex.sendResponseHeaders(200, 0)
-            ex.responseBody.use { it.write(body) }
-        }
-        server.start()
-        return server to "http://127.0.0.1:${server.address.port}/x"
+    /** Tiny raw-socket HTTP server: one response per connection. */
+    private class TestServer(body: ByteArray, declareLength: Boolean) {
+        private val socket = java.net.ServerSocket(0, 5, java.net.InetAddress.getByName("127.0.0.1"))
+        val url = "http://127.0.0.1:${socket.localPort}/x"
+        private val thread = Thread {
+            try {
+                while (true) {
+                    socket.accept().use { c ->
+                        val r = c.getInputStream().bufferedReader()
+                        while (r.readLine().let { it != null && it.isNotEmpty() }) { /* skip request headers */ }
+                        val head = "HTTP/1.1 200 OK\r\n" +
+                            (if (declareLength) "Content-Length: ${body.size}\r\n" else "") +
+                            "Connection: close\r\n\r\n"
+                        try {
+                            c.getOutputStream().apply { write(head.toByteArray()); write(body); flush() }
+                        } catch (e: java.io.IOException) { /* client gave up early */ }
+                    }
+                }
+            } catch (e: java.io.IOException) { /* closed */ }
+        }.apply { isDaemon = true; start() }
+        fun stop() = socket.close()
     }
+
+    private fun serve(body: ByteArray, declareLength: Boolean): Pair<TestServer, String> =
+        TestServer(body, declareLength).let { it to it.url }
 
     @Test fun transportRejectsOversizedBodyWithAndWithoutContentLength() {
         for (declared in listOf(true, false)) {
@@ -108,7 +124,7 @@ class ResponseLimitTest {
                 val t = UrlConnectionTransport(maxResponseBytes = 1_000)
                 try { t.request("GET", url, emptyMap()); org.junit.Assert.fail("expected limit") }
                 catch (e: ResponseTooLargeException) { /* expected */ }
-            } finally { server.stop(0) }
+            } finally { server.stop() }
         }
     }
 
@@ -116,7 +132,7 @@ class ResponseLimitTest {
         val (server, url) = serve("""{"ok":1}""".toByteArray(), true)
         try {
             assertEquals("""{"ok":1}""", UrlConnectionTransport(maxResponseBytes = 1_000).request("GET", url, emptyMap()).body)
-        } finally { server.stop(0) }
+        } finally { server.stop() }
     }
 
     @Test fun connectorMapsOversizedToBadResponse() {
