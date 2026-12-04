@@ -9133,6 +9133,24 @@ public final class JellyarrActivity extends AppCompatActivity
         settingsMenu.addView(tv);
     }
 
+    private int settingsIconFor(String name) {
+        if ("Appearance".equals(name)) return R.drawable.ic_settings;
+        if ("Aurel app".equals(name)) return R.drawable.ic_aurel_mark;
+        if ("General & Startup".equals(name)) return R.drawable.ic_home;
+        if ("Automation".equals(name)) return R.drawable.ic_activity;
+        if ("Companion services".equals(name)) return R.drawable.ic_services;
+        if ("Playback & Streaming".equals(name)) return R.drawable.ic_service_jellyfin;
+        if ("Stremio & Nuvio".equals(name)) return R.drawable.ic_open_in_browser;
+        if ("Storage".equals(name)) return R.drawable.ic_storage;
+        if ("Permissions & Health".equals(name)) return R.drawable.ic_activity;
+        if ("Security & Identity".equals(name)) return R.drawable.ic_settings;
+        if ("Diagnostics".equals(name)) return R.drawable.ic_activity;
+        if ("Software Updates".equals(name)) return R.drawable.ic_restart;
+        if ("Backup & Restore".equals(name)) return R.drawable.ic_copy;
+        if ("About Jellyarr".equals(name)) return R.drawable.ic_aurel_mark;
+        return R.drawable.ic_settings;
+    }
+
     private void addSettingsMenuRow(final String name, String subtitle, final View sectionView) {
         settingsSectionViews.put(name, sectionView);
         UiStyle.styleAllSwitches(this, sectionView);
@@ -9143,6 +9161,17 @@ public final class JellyarrActivity extends AppCompatActivity
         row.setBackground(UiKit.pressable(this, AppTheme.card(), AppTheme.outline(), UiKit.R_CARD));
         row.setClickable(true);
         row.setFocusable(true);
+        ImageView sectionIcon = new ImageView(this);
+        sectionIcon.setImageResource(settingsIconFor(name));
+        sectionIcon.setColorFilter(AppTheme.onAccentContainer());
+        sectionIcon.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        sectionIcon.setPadding(dp(8), dp(8), dp(8), dp(8));
+        sectionIcon.setBackground(UiKit.shape(this, AppTheme.accentContainer(), AppTheme.outline(), 13));
+        sectionIcon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(40), dp(40));
+        iconLp.setMarginEnd(dp(12));
+        row.addView(sectionIcon, iconLp);
+
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         TextView t = UiKit.subtitle(this, name);
