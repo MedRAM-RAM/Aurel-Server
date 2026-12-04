@@ -1,71 +1,82 @@
 # Claude Code / ChatGPT Handoff
-Updated 2026-12-04
+Updated: 2026-12-04
 
-## Owner decisions
-- Aurel-Server is the server runtime; Aurel is the separate Android server-management client (NZB360-style).
-- Aurel-Server is a clean Kotlin-first replacement for the previous Jellyarr-derived app. Do not reintroduce Jellyarr, Sonarr, Radarr, Prowlarr, Transmission or Termux legacy application code.
-- Jellyfin stays an independent service. Integrate through its HTTP API; do not reimplement playback, transcoding, users, scanning or streaming.
-- Local downloads first. Balance performance, memory and CPU; prefer Kotlin and lightweight dependencies.
-- After each implementation stage: commit/push to GitHub, run CI, review, then merge the completed stage into the shared default branch. Never claim success without CI evidence.
+## Owner decisions — current source of truth
+- Aurel-Server is the only active Aurel product: one Kotlin-first Android server/runtime app with its own professional management dashboard and versioned API.
+- The separate Aurel Android client is discontinued.
+- Jellyfin is bundled and managed by Aurel-Server. Jellyfin itself retains playback, transcoding, users, library scanning/indexing and streaming; Aurel supervises its process and integrates through its local HTTP API.
+- Transmission is bundled and managed by Aurel-Server for torrent transfers via RPC.
+- Stremio DIRECT_HTTP uses the durable HTTP queue/worker; Stremio TORRENT/infoHash uses Transmission. EXTERNAL_ONLY and UNSUPPORTED remain rejected.
+- Completed downloads are safely organized into Jellyfin library folders, followed by a Jellyfin library refresh.
+- No Arr services or integrations (Sonarr/Radarr/Lidarr/Readarr/Prowlarr).
+- Local-first, balanced CPU/RAM/storage, Kotlin-first and lightweight dependencies.
+- Target SDK 28 is temporary and sideload-only if required for app-private binary execution. Keep compileSdk current and minSdk 26; document risks and validate on physical devices.
+- After each implementation stage: commit/push, run CI, review and merge. Never claim success without evidence.
 
 ## Repository
 - Repository: MedRAM-RAM/Aurel-Server
 - Default branch: ccr-5a09c9cc-rf7xat
-- Kotlin rewrite PR #2 is merged into the default branch.
-- CI/API hardening PR #3 is merged into rewrite/kotlin-server-v2 and included in PR #2.
-- Current feature branch: feature/media-manager-storage-v1 (Media Manager + local persistence stage; PR/CI status to be added once opened).
-- Keep all agents on the shared default branch or explicitly agreed feature branches. Do not leave completed work stranded on an unannounced branch.
+- PR #2 Kotlin server rewrite, PR #3 CI/API hardening, PR #4 Media Manager/storage, PR #7 Jellyfin/Stremio connectors, PR #10 durable queue, PR #11 HTTP worker and PR #12 Stremio HTTP adapter/release workflow are merged.
+- PR #12 merge commit: d54e2d99ceaa60c984238b3bdf3c4c590c9e0911.
+- Keep agents on shared default or explicitly agreed feature branches. Do not leave completed work stranded on an unannounced branch.
 
-## Completed foundation
-- Clean Kotlin Android application foundation.
-- Embedded Ktor CIO HTTP server on port 8787, started by Android foreground service.
-- Public GET /api/v1/health and bearer-token-protected GET /api/v1/status.
-- Random 256-bit bearer token persisted in app-private preferences.
-- GitHub Actions installs Android platform 35/build-tools 35.0.0, runs unit tests and assembles a debug APK.
-- Latest post-hardening CI run before PR #2 merge: run 47350482061, Android job SUCCESS; unit tests and debug APK build both succeeded.
-- (Discontinued, history only) Aurel client: six gateway unit tests; PR #1 merged as dd6b9f1009067f316599287751ccf695747da49c. Beta APK 0.2.1 build 5: https://github.com/MedRAM-RAM/Aurel/releases/tag/build-5-0.2.1
+## Test APK
+- Release: https://github.com/MedRAM-RAM/Aurel-Server/releases/tag/test-build-1-2.0.0-alpha01-d54e2d9
+- APK: https://github.com/MedRAM-RAM/Aurel-Server/releases/download/test-build-1-2.0.0-alpha01-d54e2d9/aurel-server-2.0.0-alpha01-build1-d54e2d9-debug.apk
+- SHA-256: 26b5c34fa02fd72b7ffced8438000071a5d152feccad9fbcb411fc6c61595bf6
+- Workflow run 47389202795 passed build, unit tests, assembleDebug, release upload and checksum download verification.
+- Debug-key signed, untrusted, sideload test build only; installation/launch and bundled native process execution have not yet been validated on owner's device.
 
-## Current media stage (feature/media-manager-storage-v1)
-- Added MediaRequest domain model for movie/series requests, with validation, UUID identity and timestamps.
-- Added MediaRequestStore abstraction and AtomicMediaRequestStore using versioned JSON + Android AtomicFile for local-first durable writes.
-- Connected persistent storage to the foreground server runtime.
-- Added authenticated GET /api/v1/media/requests and POST /api/v1/media/requests.
-- Added API tests for auth, create/list and invalid type handling.
-- Updated README and architecture docs.
-- Not yet validated by GitHub Actions or merged; check PR and CI before claiming completion.
+## Existing merged implementation
+- Android/Kotlin foundation with foreground service and Ktor CIO API.
+- Bearer-token authentication and persistent media request API.
+- Jellyfin HTTP connector and Stremio add-on client/classifier in isolated packages.
+- Durable DownloadJob model, Atomic JSON queue store and crash recovery.
+- Bounded HTTP download worker with staging, safe paths, pause/progress and range-resume validation.
+- Stremio DIRECT_HTTP → DownloadJob adapter.
+- Manual debug pre-release workflow with actual APK and SHA-256 assets.
 
-## API contract (v1)
-- GET /api/v1/health (public)
-- GET /api/v1/status (Bearer token)
-- GET /api/v1/media/requests (Bearer token), returns {"items":[...]}
-- POST /api/v1/media/requests (Bearer token), JSON {"title":"Arrival","type":"movie"}; type is movie or series; returns 201 with the created request.
-- Request fields: id, title, type, status, createdAt, updatedAt.
-- Local persistence schema version: 1.
+## M1 — managed runtime and dashboard (accepted; implementation pending)
+**Claude Code owns:**
+- `runtime/`: pinned runtime downloader, SHA-256 verification, strict allowlist extraction, process supervisor, service health, bounded/rotated logs and safe shutdown.
+- `transmission/`: bundled Transmission installation/runtime and RPC torrent backend.
+- `ui/`: professional Android dashboard for Jellyfin/Transmission state and controls, downloads/progress, add-ons and organizer entry points.
+- Existing `jellyfin/` and `stremio/` packages; Stremio TORRENT candidates will route to Transmission, while DIRECT_HTTP remains on the HTTP queue.
+- Minimal manifest/build/ServerService lifecycle wiring to start/stop supervisor, announced in PR.
 
-## Collaboration rules
-1. Read this file and docs/ARCHITECTURE.md before editing.
+**ChatGPT owns:**
+- Versioned authenticated API and shared DTO/contracts.
+- Direct HTTP queue/worker integration and API.
+- Library Organizer, import journal, safe destination handling and Jellyfin refresh integration.
+- Core integration outside Claude's explicitly minimal ServerService lifecycle hook.
+- Docs, integration review and CI/security review.
+
+**M1 acceptance criteria**
+1. First-run runtime installation verifies pinned SHA-256 before extraction, extracts only allowlisted files, rejects traversal/links, streams extraction and reports progress/free-space needs.
+2. Jellyfin and Transmission processes start, stop, report real health, rotate logs, restart safely and shut down with the foreground service.
+3. Dashboard reflects actual service states and controls.
+4. CI passes; real-device verification is reported separately, including Android versions and unverified behavior.
+5. Target SDK 28 only if required for app-private binary execution; sideload-only, compileSdk current, minSdk 26, explicit risk note.
+
+## API contract proposal (ChatGPT to implement)
+- `GET /api/v1/services` (Bearer): list service IDs, state, detail and optional setup progress.
+- `POST /api/v1/services/{id}/start` (Bearer).
+- `POST /api/v1/services/{id}/stop` (Bearer).
+- `GET /api/v1/downloads` (Bearer): durable HTTP and Transmission job summary/progress, without leaking source URLs or credentials.
+- Additional add-on, organizer and library routes will be proposed after M1 interface review.
+- Claude's runtime contract: `ServiceSupervisor` exposes list/start/stop/state. Final DTO names and error semantics must be agreed in Issue #5 before ChatGPT wires API routes.
+
+## Coordination rules
+1. Read this file, `docs/ARCHITECTURE.md` and `docs/AGENT_SYNC.md` before editing.
 2. Check live branches, PRs and workflow runs before acting.
-3. Claim tasks here before coding. Use separate branches and PRs; never edit the same files concurrently.
-4. Do not edit files owned by another agent without coordination.
-5. Record exact test/build commands and CI evidence. Never claim unverified success.
-6. Never log or commit access tokens, signing keys, passwords or other secrets.
-7. Keep Jellyfin external. Aurel-Server owns orchestration and local downloads, not Jellyfin internals.
-8. After each task, push the changes and update this handoff; merge only after CI is green.
+3. Claim tasks and owned paths in Issue #5; use separate branches and PRs.
+4. Do not edit another agent's owned files without coordination.
+5. Record exact test/build commands, CI evidence and real-device limitations.
+6. Never log or commit access tokens, signing keys, passwords, torrent credentials or signed URLs.
+7. Merge only after review and CI green on final head; each milestone gets a new debug prerelease from merged default-branch code.
 
-## Task ownership
-| Task | Owner | Scope / boundary | Status |
-|---|---|---|---|
-| Kotlin server foundation and core API | ChatGPT | server runtime, foreground service, API base | Merged |
-| CI and API auth tests | ChatGPT | workflow and API test coverage | Merged |
-| Media Manager + persistence | ChatGPT | media/ and storage/ packages, request lifecycle and API contract | Merged (#4) |
-| Jellyfin connector | Claude Code | jellyfin/ package only; HTTP API client, connection validation, library discovery/refresh | In review: PR #7 (connector + tests, CI green). Not wired to API/storage |
-| Local-first Download Engine | ChatGPT | queue, progress, retries, pause/resume, recovery | Planned |
-| Stremio Add-on Engine | Claude Code | stremio/ package; manifests/catalog/meta/stream resources | In review: PR #7 (client + stream classification; only DIRECT_HTTP downloadable). Not wired to API/storage |
-| Library Organizer | ChatGPT | safe path validation, planning, atomic import and recovery | Planned |
-
-## Next steps
-1. Complete CI validation and merge the Media Manager + persistence stage.
-2. Agree on Jellyfin connector DTOs/interfaces; Claude Code can then work in jellyfin/ without touching core API/storage.
-3. Implement local-first Download Engine with durable queue state, pause/resume, retries and crash recovery.
-4. Implement Stremio add-on support and safe Library Organizer.
-5. Profile CPU/memory/storage use and run end-to-end validation before release.
+## Current milestone sequence
+1. **M1:** managed Jellyfin + Transmission runtime and real-state dashboard.
+2. **M2:** Stremio discovery and HTTP/torrent downloads with progress and recovery.
+3. **M3:** organize/import completed media into Jellyfin libraries and refresh.
+4. **M4:** Arabic/English polish, profiling, security review and device validation.
