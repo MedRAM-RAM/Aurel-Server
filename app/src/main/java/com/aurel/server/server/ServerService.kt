@@ -6,6 +6,7 @@ import android.app.Service
 import android.content.Intent
 import android.os.Build
 import android.os.IBinder
+import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import com.aurel.server.R
 import com.aurel.server.storage.AtomicMediaRequestStore
@@ -32,7 +33,9 @@ class ServerService : Service() {
             ACTION_DOWNLOAD_ENQUEUE -> {
                 val url = intent.getStringExtra(EXTRA_DOWNLOAD_URL).orEmpty()
                 val name = intent.getStringExtra(EXTRA_DOWNLOAD_NAME).orEmpty()
-                runCatching { engine?.enqueue(url, name) }
+                runCatching { engine?.enqueue(url, name) }.onFailure { error ->
+                    Toast.makeText(this, error.message ?: "Download could not be queued", Toast.LENGTH_LONG).show()
+                }
             }
             ACTION_DOWNLOAD_START -> intent.getStringExtra(EXTRA_DOWNLOAD_ID)?.let { engine?.start(it) }
             ACTION_DOWNLOAD_PAUSE -> intent.getStringExtra(EXTRA_DOWNLOAD_ID)?.let { engine?.pause(it) }
