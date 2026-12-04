@@ -58,6 +58,10 @@ class DownloadEngine(
         return start(id)
     }
 
+    fun hasPendingWork(): Boolean = store.list().any {
+        it.status == DownloadStatus.QUEUED || it.status == DownloadStatus.DOWNLOADING
+    }
+
     /** Start queued records after service startup. Interrupted PAUSED jobs need user action. */
     fun resumeQueued() {
         store.list().filter { it.status == DownloadStatus.QUEUED }.forEach { start(it.id) }
