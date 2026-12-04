@@ -22,6 +22,12 @@ and ask Jellyfin to rescan. Download folders: `Downloads/movies`, `Downloads/ser
   `app/src/main/assets/release_notes.txt` with only this version's changes.
 - Stable releases are the owner's call (dispatch apk.yml with channel=stable).
 
+## Dependency maintenance
+- `.github/dependabot.yml` checks Gradle and GitHub Actions dependencies weekly on Monday.
+- Review each update for Android/Kotlin/Gradle compatibility; never enable automatic merging.
+- Run `./gradlew :app:testDebugUnitTest` and the applicable APK build before accepting dependency changes.
+- For runtime sources (Jellyfin, Transmission, Stremio), check official release notes and API compatibility before changing pinned versions.
+
 ## Identity
 - App id `com.aurel.server`; Java package stays `com.jellyarr.app` for now.
 
