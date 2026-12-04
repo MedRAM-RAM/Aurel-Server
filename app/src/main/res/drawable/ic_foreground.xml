@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Adaptive launcher icon foreground: Jellyarr logo v11-1, same proportions as the 512 px design mapped onto the 72 dp visible area. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group android:scaleX="0.140625" android:scaleY="0.140625" android:translateX="18" android:translateY="18">
+        <group android:scaleY="-1" android:pivotY="256">
+            <path
+                android:fillColor="#FFFFFFFF"
+                android:strokeColor="#FFFFFFFF"
+                android:strokeWidth="28"
+                android:strokeLineJoin="round"
+                android:pathData="M152,196 L152,316 L244,256 Z" />
+            <path
+                android:strokeColor="#FFFFFFFF"
+                android:strokeWidth="36"
+                android:strokeLineCap="round"
+                android:strokeLineJoin="round"
+                android:pathData="M216,163 L356,256 L150,393" />
+            <path
+                android:fillColor="#FFFFFFFF"
+                android:pathData="M138,123 A18,18 0 1,0 174,123 A18,18 0 1,0 138,123 Z" />
+        </group>
+    </group>
+</vector>

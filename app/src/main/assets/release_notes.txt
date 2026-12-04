@@ -1,0 +1,5 @@
+What's new in 1.1.0-beta1
+- Sonarr, Radarr, Prowlarr and FlareSolverr are removed. The app now runs Jellyfin and Transmission.
+- First launch: a required setup wizard installs Jellyfin and Transmission, starts them and links their folders.
+- Finished downloads are identified from their names, copied into the Movies / TV libraries and Jellyfin rescans (Media tab > ORGANIZE FILES for manual control).
+- Download folders are now Downloads/movies and Downloads/series.

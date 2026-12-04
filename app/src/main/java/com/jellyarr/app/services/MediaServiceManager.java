@@ -1,0 +1,2752 @@
+package com.jellyarr.app.services;
+
+import android.content.Context;
+import android.os.Build;
+import android.os.Handler;
+import java.util.concurrent.RejectedExecutionException;
+import android.os.Looper;
+import android.system.Os;
+import android.util.Log;
+
+import com.jellyarr.app.JellyfinController;
+import com.jellyarr.app.MediaStorageManager;
+import com.jellyarr.app.model.ManagedService;
+import com.jellyarr.app.model.ServiceManifest;
+import com.jellyarr.app.model.ServiceState;
+import com.termux.shared.termux.TermuxConstants;
+
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.FileReader;
+import java.io.FileWriter;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.net.HttpURLConnection;
+import java.net.InetSocketAddress;
+import java.net.Socket;
+import java.net.URL;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import org.json.JSONArray;
+import org.json.JSONObject;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.RejectedExecutionHandler;
+import java.util.concurrent.SynchronousQueue;
+import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+
+/**
+ * Centralized service management engine coordinating lifecycle, health checks,
+ * port binding verification, and process supervision across all media services.
+ */
+public class MediaServiceManager implements ServiceLifecycleContract, ServiceRegistryContract {
+
+    private static final String TAG = "MediaServiceManager";
+    private static MediaServiceManager instance;
+
+    private final Context appContext;
+    private final Map<String, ManagedService> services = new LinkedHashMap<>();
+    private final java.util.concurrent.atomic.AtomicBoolean isRevivingActive = new java.util.concurrent.atomic.AtomicBoolean(false);
+    private static final Map<String, Integer> lmkRevivalAttempts = new ConcurrentHashMap<>();
+    private final Map<String, Process> activeProcesses = new ConcurrentHashMap<>();
+    private final CopyOnWriteArrayList<ServiceListener> listeners = new CopyOnWriteArrayList<>();
+    private final ExecutorService serviceExecutor = new ThreadPoolExecutor(
+            2,
+            4,
+            60L,
+            TimeUnit.SECONDS,
+            new LinkedBlockingQueue<>(64),
+            new ThreadFactory() {
+                private final AtomicInteger count = new AtomicInteger(1);
+                @Override
+                public Thread newThread(Runnable r) {
+                    Thread t = new Thread(r, "Jellyarr-LifecycleWorker-" + count.getAndIncrement());
+                    t.setDaemon(true);
+                    return t;
+                }
+            },
+            new ThreadPoolExecutor.AbortPolicy()
+    );
+    private final ExecutorService processLogExecutor = new ThreadPoolExecutor(
+            4,
+            16,
+            60L,
+            TimeUnit.SECONDS,
+            new SynchronousQueue<>(),
+            new ThreadFactory() {
+                private final AtomicInteger count = new AtomicInteger(1);
+                @Override
+                public Thread newThread(Runnable r) {
+                    Thread t = new Thread(r, "Jellyarr-LogReader-" + count.getAndIncrement());
+                    t.setDaemon(true);
+                    return t;
+                }
+            },
+            new ThreadPoolExecutor.AbortPolicy()
+    );
+    private final ProcessExitSupervisor processExitSupervisor = new ProcessExitSupervisor();
+    private final ExecutorService processExitExecutor = processExitSupervisor.getPrimaryExecutor();
+    private final java.util.concurrent.ScheduledExecutorService dedupScheduler = Executors.newSingleThreadScheduledExecutor();
+    private final java.util.concurrent.ScheduledExecutorService automationScheduler = Executors.newSingleThreadScheduledExecutor(r -> {
+        Thread t = new Thread(r, "Jellyarr-Automation");
+        t.setDaemon(true);
+        return t;
+    });
+        private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private final ServiceHealthMonitor healthMonitor = new ServiceHealthMonitor();
+    private volatile boolean isBridgeInitialized = false;
+
+    private static final String PREF_ACTIVE_STACK = "fishbowl_active_stack";
+    private static final String KEY_ACTIVE_SERVICE_IDS = "active_service_ids";
+
+    /**
+     * Persists the exact set of user-intended active services to survive Low Memory Killer kills.
+     */
+    public synchronized void recordServiceActive(String id, boolean active) {
+        if (id == null || appContext == null) return;
+        try {
+            android.content.SharedPreferences prefs = appContext.getSharedPreferences(PREF_ACTIVE_STACK, Context.MODE_PRIVATE);
+            Set<String> current = prefs.getStringSet(KEY_ACTIVE_SERVICE_IDS, null);
+            Set<String> set = new HashSet<>(current != null ? current : Collections.emptySet());
+            String normId = id.trim().toLowerCase(Locale.ROOT);
+            if (active) {
+                set.add(normId);
+            } else {
+                set.remove(normId);
+            }
+            prefs.edit().putStringSet(KEY_ACTIVE_SERVICE_IDS, set).apply();
+
+            // Synchronize legacy stack_active boolean in fishbowl_service for backwards compatibility
+            appContext.getSharedPreferences("fishbowl_service", Context.MODE_PRIVATE)
+                    .edit()
+                    .putBoolean("stack_active", !set.isEmpty())
+                    .apply();
+
+            Log.i(TAG, "[StackPersistence] Active services set updated (id=" + normId + ", active=" + active + "): " + set);
+        } catch (Throwable t) {
+            Log.w(TAG, "Failed to persist active service state: " + t.getMessage());
+        }
+    }
+
+    public synchronized Set<String> getPersistedActiveServices() {
+        if (appContext == null) return new HashSet<>();
+        try {
+            android.content.SharedPreferences prefs = appContext.getSharedPreferences(PREF_ACTIVE_STACK, Context.MODE_PRIVATE);
+            Set<String> set = prefs.getStringSet(KEY_ACTIVE_SERVICE_IDS, null);
+            if (set != null && !set.isEmpty()) {
+                return new HashSet<>(set);
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "Failed to load active services set: " + t.getMessage());
+        }
+        return new HashSet<>();
+    }
+
+    public synchronized void clearPersistedActiveServices() {
+        if (appContext == null) return;
+        try {
+            appContext.getSharedPreferences(PREF_ACTIVE_STACK, Context.MODE_PRIVATE)
+                    .edit()
+                    .clear()
+                    .apply();
+            appContext.getSharedPreferences("fishbowl_service", Context.MODE_PRIVATE)
+                    .edit()
+                    .putBoolean("stack_active", false)
+                    .apply();
+            Log.i(TAG, "[StackPersistence] Cleared all persisted active services");
+        } catch (Throwable t) {
+            Log.w(TAG, "Failed to clear persisted active services: " + t.getMessage());
+        }
+    }
+
+    /**
+     * Resets the persisted active services set to only Jellyfin core server.
+     * Used on OS Low Memory Killer (LMK) revival to guarantee companion services are never revived automatically.
+     */
+    
+    /**
+     * Cold-starts all previously running services on OS LMK revival in background.
+     */
+    public boolean isMediaStackEnabled() {
+        if (appContext == null) return true;
+        try {
+            android.content.SharedPreferences sp = appContext.getSharedPreferences("fishbowl", Context.MODE_PRIVATE);
+            return sp.getBoolean("media_stack_enabled", true);
+        } catch (Throwable t) {
+            return true;
+        }
+    }
+
+    public boolean isCompanionAutoStartEnabled() {
+        if (appContext == null) return false;
+        try {
+            return appContext.getSharedPreferences("fishbowl", Context.MODE_PRIVATE)
+                    .getBoolean("auto_start_companions", false);
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    public void setCompanionAutoStartEnabled(boolean enabled) {
+        if (appContext == null) return;
+        try {
+            appContext.getSharedPreferences("fishbowl", Context.MODE_PRIVATE)
+                    .edit().putBoolean("auto_start_companions", enabled).apply();
+        } catch (Throwable ignored) {}
+    }
+
+
+
+    public boolean isServiceHealthy(ManagedService s) {
+        if (s == null) return false;
+        int port = s.getManifest().getDefaultPort();
+        String endpoint = s.getManifest().getHealthCheckPath();
+        if (endpoint == null || endpoint.trim().isEmpty()) {
+            endpoint = "/";
+        }
+        String apiKey = getServiceApiKey(s.getId());
+        String urlStr = "http://127.0.0.1:" + port + endpoint;
+        boolean processAlive = activeProcesses.containsKey(s.getId());
+        ServiceHealthSnapshot snapshot = healthMonitor.assessHealth(s.getId(), port, urlStr, apiKey, processAlive);
+        return snapshot.getState() == ServiceHealthState.READY;
+    }
+
+    public static int getLmkRevivalAttempts(String sid) {
+        return lmkRevivalAttempts.getOrDefault(sid, 0);
+    }
+
+    public static void recordLmkRevivalAttempt(String sid) {
+        lmkRevivalAttempts.put(sid, getLmkRevivalAttempts(sid) + 1);
+    }
+
+    public static void resetLmkRevivalAttempts(String sid) {
+        lmkRevivalAttempts.remove(sid);
+    }
+
+    public void autoRevivePersistedServices(Context ctx) {
+        if (!isMediaStackEnabled()) {
+            Log.i(TAG, "[LMKRecovery] Media Stack is disabled by user. Skipping companion revival.");
+            return;
+        }
+        if (!isCompanionAutoStartEnabled()) {
+            Log.i(TAG, "[LMKRecovery] Companion auto-start is disabled by user preference. Skipping companion revival.");
+            return;
+        }
+        if (!isRevivingActive.compareAndSet(false, true)) {
+            Log.i(TAG, "[LMKRecovery] Revival sequence already in progress. Skipping duplicate invocation.");
+            return;
+        }
+        Set<String> active = getPersistedActiveServices();
+        Log.i(TAG, "[LMKRecovery] Scheduling staggered background cold-start for persisted services: " + active);
+        serviceExecutor.execute(() -> {
+            try {
+                String[] startOrder = {"transmission", "torrserver"};
+                for (String sid : startOrder) {
+                    if (!active.contains(sid)) continue;
+                    try {
+                        ManagedService s = getService(sid);
+                        if (s == null || !s.isInstalled()) continue;
+
+                        int attempts = lmkRevivalAttempts.getOrDefault(sid, 0);
+                        if (attempts >= 3) {
+                            Log.w(TAG, "[LMKRecovery] Service " + sid + " reached maximum revival attempts (" + attempts + "). Skipping to avoid crash loop.");
+                            continue;
+                        }
+
+                        int port = s.getManifest().getDefaultPort();
+                        if (s.isRunning() && isServiceHealthy(s)) {
+                            Log.i(TAG, "[LMKRecovery] Service " + sid + " is already healthy on port " + port + ". Skipping restart.");
+                            lmkRevivalAttempts.remove(sid);
+                            continue;
+                        }
+
+                        long backoff = 1200L * (attempts + 1);
+                        Log.i(TAG, "[LMKRecovery] Reviving " + sid + " (Attempt " + (attempts + 1) + "/3, backoff " + backoff + "ms)...");
+                        lmkRevivalAttempts.put(sid, attempts + 1);
+                        startService(sid, ctx != null ? ctx : appContext);
+                        // Stagger with backoff to avoid memory/CPU spikes that trigger Android LMK
+                        Thread.sleep(backoff);
+
+                        if (isServiceHealthy(s)) {
+                            Log.i(TAG, "[LMKRecovery] Service " + sid + " confirmed healthy after revival. Resetting attempt counter.");
+                            lmkRevivalAttempts.remove(sid);
+                        } else {
+                            Log.w(TAG, "[LMKRecovery] Service " + sid + " started but health confirmation is pending.");
+                        }
+                    } catch (Throwable t) {
+                        Log.w(TAG, "[LMKRecovery] Error reviving " + sid + ": " + t.getMessage());
+                    }
+                }
+            } finally {
+                isRevivingActive.set(false);
+            }
+        });
+    }
+
+    /**
+     * Uninstalls all companion services by terminating their processes, purging
+     * their binary and configuration folders from internal storage to reclaim space.
+     */
+    public synchronized void uninstallAllCompanionServices() {
+        stopAllServices();
+        try {
+            File home = TermuxConstants.TERMUX_HOME_DIR;
+            File servicesDir = new File(home, "services");
+            Set<String> allowedCompanions = new HashSet<>(Arrays.asList(
+                    "transmission", "transmission-daemon", "torrserver"
+            ));
+            if (servicesDir.exists()) {
+                File[] subs = servicesDir.listFiles();
+                if (subs != null) {
+                    String canonicalServices = servicesDir.getCanonicalPath();
+                    for (File f : subs) {
+                        String name = f.getName().toLowerCase(Locale.ROOT);
+                        if (allowedCompanions.contains(name) && !"jellyfin".equalsIgnoreCase(name)) {
+                            String canonicalSub = f.getCanonicalPath();
+                            if (canonicalSub.startsWith(canonicalServices + File.separator)) {
+                                deleteRecursive(f);
+                            }
+                        }
+                    }
+                }
+            }
+            File configDir = new File(home, ".config");
+            if (configDir.exists()) {
+                String canonicalConfig = configDir.getCanonicalPath();
+                String[] compConfigs = {"transmission-daemon", "torrserver"};
+                for (String c : compConfigs) {
+                    File cf = new File(configDir, c);
+                    if (cf.exists()) {
+                        String canonicalSub = cf.getCanonicalPath();
+                        if (canonicalSub.startsWith(canonicalConfig + File.separator)) {
+                            deleteRecursive(cf);
+                        }
+                    }
+                }
+            }
+            for (ManagedService s : getAllServices()) {
+                if (!"jellyfin".equalsIgnoreCase(s.getId())) {
+                    s.reconcileInstalledState();
+                }
+            }
+            clearPersistedActiveServices();
+            Log.i(TAG, "[StorageReclaim] All companion services safely uninstalled with strict allowlist.");
+        } catch (Throwable t) {
+            Log.w(TAG, "Failed to uninstall companion services: " + t.getMessage());
+        }
+    }
+
+    
+
+    public synchronized void resetPersistedActiveServicesToCoreOnly() {
+        if (appContext == null) return;
+        try {
+            Set<String> coreSet = new HashSet<>();
+            coreSet.add("jellyfin");
+            appContext.getSharedPreferences(PREF_ACTIVE_STACK, Context.MODE_PRIVATE)
+                    .edit()
+                    .putStringSet(KEY_ACTIVE_SERVICE_IDS, coreSet)
+                    .apply();
+            appContext.getSharedPreferences("fishbowl_service", Context.MODE_PRIVATE)
+                    .edit()
+                    .putBoolean("stack_active", true)
+                    .apply();
+            Log.i(TAG, "[StackPersistence] Reset active services to Jellyfin core only after LMK resurrection");
+        } catch (Throwable t) {
+            Log.w(TAG, "Failed to reset active services: " + t.getMessage());
+        }
+    }
+
+    public interface ServiceListener {
+        void onServiceStateChanged(String serviceId, ServiceState state);
+    }
+
+    public static synchronized MediaServiceManager getInstance(Context context) {
+        if (instance == null && context != null) {
+            instance = new MediaServiceManager(context.getApplicationContext());
+        }
+        return instance;
+    }
+
+    public static synchronized MediaServiceManager getInstance() {
+        return instance;
+    }
+
+    private MediaServiceManager(Context context) {
+        this.appContext = context;
+        registerDefaultManifests();
+        bridgeJellyfinController();
+        reconcileRunningServices();
+        startDeduplicationWatcher();
+        startAutomationWatchers();
+    }
+
+    /** Never lets a failure in the Wi-Fi only feature block a service from starting. */
+    private boolean wifiStartAllowedSafe(String id) {
+        try {
+            return NetworkPolicyEnforcer.isStartAllowed(appContext, id);
+        } catch (Throwable t) {
+            Log.w(TAG, "Wi-Fi only check failed, allowing start: " + t);
+            return true;
+        }
+    }
+
+    /** Built-in automations: Transmission auto-cleanup/recheck and the per-service Wi-Fi only policy. */
+    private void startAutomationWatchers() {
+        try {
+            automationScheduler.scheduleWithFixedDelay(() -> {
+                try {
+                    if (appContext == null) return;
+                    if (AutomationPrefs.afterImportDelayMs(AutomationPrefs.getAfterImport(appContext)) < 0) return;
+                    TransmissionAutoCleanup.run(appContext, false);
+                } catch (Throwable t) {
+                    Log.w(TAG, "[AutoCleanup] pass failed: " + t.getMessage());
+                }
+            }, 2, 10, java.util.concurrent.TimeUnit.MINUTES);
+            automationScheduler.scheduleWithFixedDelay(() -> {
+                try {
+                    if (appContext == null || !AutomationPrefs.isAutoRecheckEnabled(appContext)) return;
+                    if (!isServiceRunning("transmission")) return;
+                    TransmissionAutoRecheck.run(appContext);
+                } catch (Throwable t) {
+                    Log.w(TAG, "[AutoRecheck] pass failed: " + t.getMessage());
+                }
+            }, 90, 60, java.util.concurrent.TimeUnit.SECONDS);
+            automationScheduler.scheduleWithFixedDelay(() -> {
+                try {
+                    if (appContext == null || !isServiceRunning("transmission")) return;
+                    TransmissionHistoryTracker.run(appContext);
+                } catch (Throwable t) {
+                    Log.w(TAG, "[DownloadHistory] pass failed: " + t.getMessage());
+                }
+            }, 45, 30, java.util.concurrent.TimeUnit.SECONDS);
+            automationScheduler.scheduleWithFixedDelay(() -> {
+                try {
+                    if (appContext == null) return;
+                    if (!LibraryPrefs.isMoviesEnabled(appContext) && !LibraryPrefs.isSeriesEnabled(appContext)) return;
+                    if (!isServiceRunning("jellyfin")) return;
+                    LibraryAutoDelete.run(appContext, false);
+                } catch (Throwable t) {
+                    Log.w(TAG, "[LibraryAutoDelete] pass failed: " + t.getMessage());
+                }
+            }, 3, 30, java.util.concurrent.TimeUnit.MINUTES);
+            // Finished downloads: organize them into the Movies / TV libraries and refresh Jellyfin.
+            automationScheduler.scheduleWithFixedDelay(() -> {
+                try {
+                    if (appContext == null || !AutoImport.isEnabled(appContext)) return;
+                    if (!isServiceRunning("jellyfin")) return;
+                    AutoImport.run(appContext);
+                } catch (Throwable t) {
+                    Log.w(TAG, "[AutoImport] pass failed: " + t.getMessage());
+                }
+            }, 3, 10, java.util.concurrent.TimeUnit.MINUTES);
+            NetworkPolicyEnforcer.start(appContext, this);
+            ExitDiagnostics.install(appContext, this);
+            serviceExecutor.execute(this::removeLegacyTunnel);
+        } catch (Throwable t) {
+            Log.w(TAG, "Failed to start automation watchers: " + t.getMessage());
+        }
+    }
+
+    private void startDeduplicationWatcher() {
+        dedupScheduler.scheduleWithFixedDelay(() -> {
+            try {
+                MediaStorageManager msm = MediaStorageManager.getInstance(appContext);
+                if (msm != null) {
+                    int cleaned = msm.autoPurgeVerifiedDuplicates();
+                    if (cleaned > 0) {
+                        Log.i(TAG, "[DeduplicationWatcher] Auto-purged " + cleaned + " duplicate staging file(s) across the movie and series download folders");
+                    }
+                }
+            } catch (Throwable t) {
+                Log.w(TAG, "DeduplicationWatcher cycle error: " + t.getMessage());
+            }
+        }, 15, 30, java.util.concurrent.TimeUnit.SECONDS);
+    }
+
+    private void registerDefaultManifests() {
+        File home = TermuxConstants.TERMUX_HOME_DIR;
+        File prefix = TermuxConstants.TERMUX_PREFIX_DIR;
+
+        // 1. Core Service: Jellyfin Media Server
+        ServiceManifest jf = new ServiceManifest(
+                "jellyfin",
+                "Jellyfin Media Server",
+                "Media Server",
+                "12.4.0",
+                "High-performance media streaming, transcoding, and library engine.",
+                8096,
+                "/health",
+                "/web/index.html",
+                new File(prefix, "lib/jellyfin").getAbsolutePath(),
+                new File(prefix, "lib/jellyfin/jellyfin.dll").getAbsolutePath(),
+                new File(home, ".config/jellyfin").getAbsolutePath(),
+                new File(home, ".local/share/jellyfin").getAbsolutePath(),
+                new File(home, ".local/share/jellyfin/log").getAbsolutePath(),
+                ".NET 10.0 ARM64",
+                true,
+                500,
+                24
+        );
+        services.put(jf.getId(), new ManagedService(jf));
+
+        // 2. Download Client: Transmission
+        ServiceManifest transmission = new ServiceManifest(
+                "transmission",
+                "Transmission",
+                "Downloads",
+                "4.1.4",
+                "Lightweight, headless native BitTorrent download daemon.",
+                9091,
+                "/transmission/web/",
+                "/transmission/web/",
+                new File(prefix, "bin").getAbsolutePath(),
+                new File(prefix, "bin/transmission-daemon").getAbsolutePath(),
+                new File(home, ".config/transmission-daemon").getAbsolutePath(),
+                new File(home, "downloads").getAbsolutePath(),
+                new File(home, ".config/transmission-daemon").getAbsolutePath(),
+                "Native ARM64 Bionic",
+                false,
+                50,
+                24
+        );
+        services.put(transmission.getId(), new ManagedService(transmission));
+
+        // 3. Torrent streaming: TorrServer (for the Jellyarr Stremio bridge)
+        ServiceManifest torrserver = new ServiceManifest(
+                "torrserver",
+                "TorrServer",
+                "Streaming",
+                "latest",
+                "Streams torrents over HTTP while they download, for Stremio and Nuvio through the Jellyarr addon.",
+                StremioBridge.TORRSERVER_PORT,
+                "/echo",
+                "/",
+                new File(prefix, "bin").getAbsolutePath(),
+                new File(prefix, "bin/torrserver").getAbsolutePath(),
+                new File(home, ".config/torrserver").getAbsolutePath(),
+                new File(home, ".config/torrserver").getAbsolutePath(),
+                new File(home, ".config/torrserver").getAbsolutePath(),
+                "Native ARM64 (Go)",
+                false,
+                60,
+                24
+        );
+        services.put(torrserver.getId(), new ManagedService(torrserver));
+    }
+
+    private byte[] readAssetQuietly(String assetPath) {
+        try (java.io.InputStream in = appContext.getAssets().open(assetPath)) {
+            java.io.ByteArrayOutputStream baos = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int r;
+            while ((r = in.read(buf)) != -1) {
+                baos.write(buf, 0, r);
+            }
+            return baos.toByteArray();
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    private void bridgeJellyfinController() {
+        JellyfinController jc = JellyfinController.getInstance();
+        ManagedService jfService = services.get("jellyfin");
+
+        if (jfService != null) {
+            updateJellyfinState(jc.getState());
+            jc.addListener(this::updateJellyfinState);
+        }
+        isBridgeInitialized = true;
+    }
+
+    private void updateJellyfinState(JellyfinController.State state) {
+        ManagedService jf = services.get("jellyfin");
+        if (jf == null) return;
+
+        ServiceState ss;
+        switch (state) {
+            case RUNNING:
+                ss = ServiceState.RUNNING;
+                jf.setHealthy(true);
+                recordServiceActive("jellyfin", true);
+                break;
+            case STARTING:
+            case INITIALIZING:
+                ss = ServiceState.STARTING;
+                recordServiceActive("jellyfin", true);
+                break;
+            case STOPPING:
+                ss = ServiceState.STOPPING;
+                break;
+            case STOPPED:
+                ss = ServiceState.STOPPED;
+                if (isBridgeInitialized) {
+                    recordServiceActive("jellyfin", false);
+                }
+                break;
+            case FAILED:
+            case CRASHED:
+            case CRASH_LOOP:
+                ss = ServiceState.FAILED;
+                break;
+            case UNINITIALIZED:
+            default:
+                ss = ServiceState.NOT_INSTALLED;
+                break;
+        }
+
+        jf.setState(ss);
+        jf.setLastError(JellyfinController.getInstance().getLastError());
+        notifyListeners("jellyfin", ss);
+    }
+
+    /**
+     * Checks whether any background service processes are already running (e.g. from previous runs)
+     */
+    public void reconcileRunningServices() {
+        serviceExecutor.execute(() -> {
+            // Automatically clean up any zombie background processes holding service ports
+            try {
+                reclaimAllZombiePorts();
+            } catch (Throwable ignored) {}
+
+            for (ManagedService ms : services.values()) {
+                if (ms.getManifest().isCore()) continue; // Handled by JellyfinController
+
+                ms.reconcileInstalledState();
+                if (!ms.isInstalled()) continue;
+
+                int port = ms.getManifest().getDefaultPort();
+                if (isPortOccupied(port)) {
+                    // Confirm actual HTTP readiness rather than treating port socket binding alone as running
+                    if (checkApiReadiness(ms)) {
+                        ms.setState(ServiceState.RUNNING);
+                        ms.setHealthy(true);
+                        if (ms.getProcessPid() == 0) {
+                            String exePath = ms.getManifest().getExecutableOrDllPath();
+                            if (exePath != null && !exePath.isEmpty()) {
+                                String execTarget = new File(exePath).getName();
+                                long discoveredPid = findPidByPattern(execTarget);
+                                if (discoveredPid > 0) {
+                                    ms.setProcessPid(discoveredPid);
+                                }
+                            }
+                        }
+                        notifyListeners(ms.getManifest().getId(), ServiceState.RUNNING);
+                    } else {
+                        // Port is bound but HTTP API is not responding/ready
+                        if (ms.getState() == ServiceState.RUNNING) {
+                            ms.setState(ServiceState.UNHEALTHY);
+                            ms.setHealthy(false);
+                            notifyListeners(ms.getManifest().getId(), ServiceState.UNHEALTHY);
+                        }
+                    }
+                } else if (ms.getState() == ServiceState.RUNNING || ms.getState() == ServiceState.API_READY) {
+                    ms.setState(ServiceState.STOPPED);
+                    ms.setHealthy(false);
+                    notifyListeners(ms.getManifest().getId(), ServiceState.STOPPED);
+                }
+            }
+        });
+    }
+
+    public List<ManagedService> getAllServices() {
+        return Collections.unmodifiableList(new ArrayList<>(services.values()));
+    }
+
+    public ManagedService getService(String id) {
+        return services.get(id);
+    }
+
+    public int getRunningServicesCount() {
+        int count = 0;
+        for (ManagedService ms : services.values()) {
+            if (ms.getState() == ServiceState.RUNNING) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    public void ensureForegroundServiceActive() {
+        try {
+            android.content.Intent intent = new android.content.Intent(appContext, com.jellyarr.app.JellyfinServerService.class);
+            intent.setAction("com.jellyarr.app.KEEP_ALIVE");
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                appContext.startForegroundService(intent);
+            } else {
+                appContext.startService(intent);
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "Failed to start foreground keep-alive service: " + t.getMessage());
+        }
+    }
+
+    @Override
+    public void startService(String id) {
+        startService(id, appContext, null);
+    }
+
+    public void startService(String id, Context ctx) {
+        startService(id, ctx, null);
+    }
+
+    @Override
+    public void startService(String id, ServiceLifecycleCallback callback) {
+        startService(id, appContext, callback);
+    }
+
+    public void startService(String id, Context ctx, ServiceLifecycleCallback callback) {
+        ManagedService ms = services.get(id);
+        if (ms == null) {
+            if (callback != null) {
+                callback.onResult(new ServiceLifecycleResult.Failure(id, "Service not found in registry", null));
+            }
+            return;
+        }
+
+        // Per-service "Wi-Fi only": defer the start while the device is on mobile data
+        if (appContext != null && !wifiStartAllowedSafe(id)) {
+            recordServiceActive(id, true);
+            AutomationPrefs.addWifiPaused(appContext, id);
+            ms.appendLog("[Wi-Fi only] Mobile data active - start deferred until Wi-Fi is available.");
+            if (callback != null) {
+                callback.onResult(new ServiceLifecycleResult.Failure(id, "Wi-Fi only: waiting for Wi-Fi", null));
+            }
+            return;
+        }
+
+        // Ensure Foreground Server Service is active to protect process from Android background kills
+        ensureForegroundServiceActive();
+
+        if ("jellyfin".equalsIgnoreCase(id)) {
+            recordServiceActive("jellyfin", true);
+            JellyfinController.getInstance().start(ctx != null ? ctx : appContext);
+            if (callback != null) {
+                callback.onResult(new ServiceLifecycleResult.Success("jellyfin", "Jellyfin start initiated"));
+            }
+            return;
+        }
+
+        if (ms.isBlocked()) {
+            ms.setState(ServiceState.BLOCKED);
+            ms.setLastError(ms.getBlockedReason());
+            notifyListeners(id, ServiceState.BLOCKED);
+            Log.w(TAG, "[ServiceManager] Cannot start " + ms.getDisplayName() + ": " + ms.getBlockedReason());
+            if (callback != null) {
+                callback.onResult(new ServiceLifecycleResult.Failure(id, ms.getBlockedReason(), null));
+            }
+            return;
+        }
+
+        if (!ms.isEnabled()) {
+            ms.setState(ServiceState.DISABLED);
+            ms.setLastError("Service is disabled by configuration");
+            notifyListeners(id, ServiceState.DISABLED);
+            Log.w(TAG, "[ServiceManager] Cannot start " + ms.getDisplayName() + ": service is disabled");
+            if (callback != null) {
+                callback.onResult(new ServiceLifecycleResult.Failure(id, "Service is disabled by configuration", null));
+            }
+            return;
+        }
+
+        recordServiceActive(id, true);
+
+        synchronized (ms) {
+            if (ms.isRunning() || ms.isStarting()) {
+                Log.d(TAG, "Service " + id + " is already running or starting. Ignoring redundant start.");
+                if (callback != null) {
+                    callback.onResult(new ServiceLifecycleResult.Skipped(id, "Service is already running or starting"));
+                }
+                return;
+            }
+            ms.setUserStopped(false);
+            ms.setState(ServiceState.STARTING);
+        }
+
+        notifyListeners(id, ServiceState.STARTING);
+        Log.i(TAG, "[ServiceManager] " + ms.getDisplayName() + " STARTING");
+        ms.appendLog("Starting " + ms.getManifest().getDisplayName() + "...");
+
+        try {
+            serviceExecutor.execute(() -> {
+                // Check storage pre-flight
+            long freeStorageMb = 0;
+            try {
+                android.os.StatFs stat = new android.os.StatFs(TermuxConstants.TERMUX_FILES_DIR.getAbsolutePath());
+                freeStorageMb = stat.getAvailableBytes() / (1024 * 1024);
+            } catch (Throwable ignored) {}
+
+            if (freeStorageMb < 50) {
+                ms.setLastError("STORAGE_IS_FULL: Free internal storage is " + freeStorageMb + " MB (<50 MB required).");
+                ms.setState(ServiceState.ERROR);
+                notifyListeners(id, ServiceState.ERROR);
+                Log.e(TAG, "[ServiceManager] Cannot start " + ms.getDisplayName() + ": storage full (" + freeStorageMb + " MB free)");
+                if (callback != null) {
+                    callback.onResult(new ServiceLifecycleResult.Failure(id, ms.getLastError(), null));
+                }
+                return;
+            }
+
+            // 1. Verify installation
+            if (!ms.isInstalled()) {
+                ms.setLastError("NOT_INSTALLED: Service files not found. Please install the service first.");
+                ms.setState(ServiceState.NOT_INSTALLED);
+                notifyListeners(id, ServiceState.NOT_INSTALLED);
+                if (callback != null) {
+                    callback.onResult(new ServiceLifecycleResult.Failure(id, ms.getLastError(), null));
+                }
+                return;
+            }
+
+            // Ensure configuration exists and is sanitized before process launch
+            ensureServiceConfigSanitized(id);
+
+            // 2. Pre-flight check: Port conflict
+            int port = ms.getManifest().getDefaultPort();
+            if (isPortOccupied(port)) {
+                ms.appendLog("Port " + port + " is already active. Checking health...");
+                if (checkApiReadiness(ms)) {
+                    ms.setState(ServiceState.RUNNING);
+                    ms.setHealthy(true);
+                    ms.resetCrashCount();
+                    notifyListeners(id, ServiceState.RUNNING);
+                    Log.i(TAG, "[ServiceManager] " + ms.getDisplayName() + " RUNNING (port already active & healthy)");
+                    if (callback != null) {
+                        callback.onResult(new ServiceLifecycleResult.Success(id, ms.getDisplayName() + " port already active & healthy"));
+                    }
+                    return;
+                } else {
+                    // Port is occupied but unresponsive: reclaim port for this service
+                    Log.w(TAG, "[ServiceManager] Port " + port + " is occupied by unresponsive process. Reclaiming port for " + ms.getDisplayName() + "...");
+                    boolean reclaimed = reclaimPort(port, id);
+                    if (!reclaimed && isPortOccupied(port)) {
+                        if (checkApiReadiness(ms)) {
+                            ms.setState(ServiceState.RUNNING);
+                            ms.setHealthy(true);
+                            ms.resetCrashCount();
+                            notifyListeners(id, ServiceState.RUNNING);
+                            if (callback != null) {
+                                callback.onResult(new ServiceLifecycleResult.Success(id, ms.getDisplayName() + " port active and ready"));
+                            }
+                            return;
+                        }
+                        ms.setLastError("PORT_CONFLICT: Port " + port + " is occupied by an external process.");
+                        ms.setState(ServiceState.ERROR);
+                        notifyListeners(id, ServiceState.ERROR);
+                        Log.e(TAG, "[ServiceManager] " + ms.getDisplayName() + " PORT_CONFLICT on " + port);
+                        if (callback != null) {
+                            callback.onResult(new ServiceLifecycleResult.Failure(id, ms.getLastError(), null));
+                        }
+                        return;
+                    }
+                }
+            }
+
+            try {
+                File home = TermuxConstants.TERMUX_HOME_DIR;
+                File prefix = TermuxConstants.TERMUX_PREFIX_DIR;
+                File dataDir = new File(ms.getManifest().getDataDir());
+                File configDir = new File(ms.getManifest().getConfigDir());
+                File logDir = new File(ms.getManifest().getLogDir());
+                File tmpDir = new File(appContext.getCacheDir(), "tmp");
+
+                if (!dataDir.exists()) dataDir.mkdirs();
+                if (!configDir.exists()) configDir.mkdirs();
+                if (!logDir.exists()) logDir.mkdirs();
+                if (!tmpDir.exists()) tmpDir.mkdirs();
+
+                File dotnet = new File(prefix, "lib/dotnet/dotnet");
+                if (!dotnet.exists()) {
+                    dotnet = new File(prefix, "bin/dotnet");
+                }
+
+                File targetDllOrBin = new File(ms.getManifest().getExecutableOrDllPath());
+                if (!targetDllOrBin.exists() && ms.getManifest().getInstallDir() != null) {
+                    File installDir = new File(ms.getManifest().getInstallDir());
+                    String cap = id.substring(0, 1).toUpperCase(java.util.Locale.ROOT) + id.substring(1);
+                    File altCap = new File(installDir, cap + ".dll");
+                    File altLow = new File(installDir, id.toLowerCase(java.util.Locale.ROOT) + ".dll");
+                    if (altCap.exists()) {
+                        targetDllOrBin = altCap;
+                    } else if (altLow.exists()) {
+                        targetDllOrBin = altLow;
+                    } else {
+                        File recursive = findExecutableOrDll(installDir, id);
+                        if (recursive != null) {
+                            targetDllOrBin = recursive;
+                        }
+                    }
+                }
+                ProcessBuilder pb;
+
+                if (targetDllOrBin.getName().endsWith(".dll")) {
+                    // .NET application
+
+                    if (dotnet.exists()) {
+                        dotnet.setExecutable(true, false);
+                        try {
+                            android.system.Os.chmod(dotnet.getAbsolutePath(), 0755);
+                        } catch (Throwable ignored) {}
+                    }
+
+                    pb = new ProcessBuilder(
+                            dotnet.getAbsolutePath(),
+                            targetDllOrBin.getAbsolutePath(),
+                            "--nobrowser",
+                            "--data=" + dataDir.getAbsolutePath()
+                    );
+                } else if (targetDllOrBin.getName().endsWith(".js")) {
+                    // Node.js application
+                    File nodeBin = new File(prefix, "bin/node");
+                    if (!nodeBin.exists()) {
+                        ms.setLastError("NOT_INSTALLED: Node.js runtime not found in " + prefix.getAbsolutePath() + "/bin");
+                        ms.setState(ServiceState.NOT_INSTALLED);
+                        notifyListeners(id, ServiceState.NOT_INSTALLED);
+                        return;
+                    }
+                    nodeBin.setExecutable(true, false);
+                    try {
+                        android.system.Os.chmod(nodeBin.getAbsolutePath(), 0755);
+                    } catch (Throwable ignored) {}
+                    pb = new ProcessBuilder(
+                            nodeBin.getAbsolutePath(),
+                            targetDllOrBin.getAbsolutePath()
+                    );
+                } else if (targetDllOrBin.getName().endsWith(".py")) {
+                    File pythonBin = new File(prefix, "bin/python3");
+                    if (!pythonBin.exists()) pythonBin = new File(prefix, "bin/python");
+                    if (!pythonBin.exists()) {
+                        ms.setLastError("NOT_INSTALLED: Python runtime not found in " + prefix.getAbsolutePath() + "/bin");
+                        ms.setState(ServiceState.NOT_INSTALLED);
+                        notifyListeners(id, ServiceState.NOT_INSTALLED);
+                        return;
+                    }
+                    pythonBin.setExecutable(true, false);
+                    try {
+                        android.system.Os.chmod(pythonBin.getAbsolutePath(), 0755);
+                    } catch (Throwable ignored) {}
+                    targetDllOrBin.setExecutable(true, false);
+                    try {
+                        android.system.Os.chmod(targetDllOrBin.getAbsolutePath(), 0755);
+                    } catch (Throwable ignored) {}
+                    pb = new ProcessBuilder(
+                            pythonBin.getAbsolutePath(),
+                            "-u",
+                            targetDllOrBin.getAbsolutePath(),
+                            "--port=" + port,
+                            "--host=127.0.0.1"
+                    );
+                } else if ("torrserver".equalsIgnoreCase(id)) {
+                    // Native torrent streaming server (TorrServer, Go)
+                    if (targetDllOrBin.exists()) {
+                        targetDllOrBin.setExecutable(true, false);
+                        try {
+                            android.system.Os.chmod(targetDllOrBin.getAbsolutePath(), 0755);
+                        } catch (Throwable ignored) {}
+                    }
+                    pb = new ProcessBuilder(
+                            targetDllOrBin.getAbsolutePath(),
+                            "-p", String.valueOf(port),
+                            "-d", configDir.getAbsolutePath(),
+                            "-l", new File(logDir, "torrserver.log").getAbsolutePath()
+                    );
+                } else if ("transmission".equalsIgnoreCase(id)) {
+                    // Native BitTorrent daemon (Transmission)
+                    sanitizeTransmissionConfig(configDir);
+                    if (targetDllOrBin.exists()) {
+                        targetDllOrBin.setExecutable(true, false);
+                        try {
+                            android.system.Os.chmod(targetDllOrBin.getAbsolutePath(), 0755);
+                        } catch (Throwable ignored) {}
+                    }
+                    pb = new ProcessBuilder(
+                            targetDllOrBin.getAbsolutePath(),
+                            "-f",
+                            "-g", configDir.getAbsolutePath()
+                    );
+                } else {
+                    if (targetDllOrBin.exists()) {
+                        targetDllOrBin.setExecutable(true, false);
+                        try {
+                            android.system.Os.chmod(targetDllOrBin.getAbsolutePath(), 0755);
+                        } catch (Throwable ignored) {}
+                    }
+                    pb = new ProcessBuilder(
+                            targetDllOrBin.getAbsolutePath()
+                    );
+                }
+
+                Map<String, String> env = pb.environment();
+                env.put("HOME", home.getAbsolutePath());
+                env.put("DOTNET_ROOT", new File(prefix, "lib/dotnet").getAbsolutePath());
+                env.put("DOTNET_ROLL_FORWARD", "Major");
+                env.put("TMPDIR", tmpDir.getAbsolutePath());
+                if ("transmission".equalsIgnoreCase(id)) {
+                    env.put("TRANSMISSION_WEB_HOME", new File(prefix, "share/transmission/public_html").getAbsolutePath());
+                }
+                env.put("ASPNETCORE_ALLOWEDHOSTS", "*");
+                env.put("AllowedHosts", "*");
+
+                // Multi-service Android optimization: Workstation GC & thread caps to prevent UI lag & OOM kills
+                env.put("DOTNET_gcServer", "0");
+                env.put("DOTNET_gcConcurrent", "1");
+                env.put("DOTNET_GCHighMemPercent", "75");
+                env.put("DOTNET_ThreadPool_MinThreads", "4");
+                env.put("DOTNET_ThreadPool_MaxThreads", "64");
+                env.put("DOTNET_DefaultStackSize", "2097152");
+                env.put("COMPlus_DefaultStackSize", "2097152");
+                env.put("DOTNET_EnableWriteXorExecute", "0");
+
+                String nativeLibDir = appContext.getApplicationInfo().nativeLibraryDir;
+                String prefixLib = new File(prefix, "lib").getAbsolutePath();
+                String jfLib = new File(prefix, "opt/jellyfin/lib").getAbsolutePath();
+                String jfBin = new File(prefix, "opt/jellyfin/bin").getAbsolutePath();
+                String serviceDir = ms.getManifest().getInstallDir();
+                env.put("LD_LIBRARY_PATH", jfLib + ":" + prefixLib + ":" + nativeLibDir + ":" + serviceDir);
+
+                String existingPath = env.getOrDefault("PATH", "");
+                env.put("PATH", new File(prefix, "lib/dotnet").getAbsolutePath()
+                        + ":" + jfBin
+                        + ":" + new File(prefix, "bin").getAbsolutePath()
+                        + (existingPath.isEmpty() ? "" : ":" + existingPath));
+
+                // SSL Certificates - force clean empty OPENSSL_CONF to bypass invalid Termux tls paths
+                File certFile = new File(prefix, "etc/tls/cert.pem");
+                if (certFile.exists()) {
+                    env.put("SSL_CERT_FILE", certFile.getAbsolutePath());
+                    env.put("SSL_CERT_DIR", certFile.getParentFile().getAbsolutePath());
+                }
+                File sslCnf = new File(prefix, "etc/tls/openssl.cnf");
+                // Force empty OPENSSL_CONF to bypass invalid Termux TLS / openssl_init provider probes that cause Bionic crashes
+                env.put("OPENSSL_CONF", "/dev/null");
+                env.put("DOTNET_SYSTEM_NET_HTTP_USESOCKETSHTTPHANDLER", "1");
+                env.put("DOTNET_SYSTEM_GLOBALIZATION_PREFER_USER_OVERRIDE", "0");
+
+                pb.directory(new File(ms.getManifest().getInstallDir()));
+                pb.redirectErrorStream(true);
+
+                Process process = pb.start();
+                long pid = extractPid(process);
+                ms.setProcessPid(pid);
+                if (pid > 0) {
+                    try {
+                        android.os.Process.setThreadPriority((int) pid, android.os.Process.THREAD_PRIORITY_BACKGROUND);
+                        Log.i(TAG, "[Optimization] Set background thread priority (BACKGROUND) for " + ms.getDisplayName() + " (PID " + pid + ")");
+                    } catch (Throwable t) {
+                        Log.w(TAG, "[Optimization] Could not set thread priority: " + t.getMessage());
+                    }
+                }
+                activeProcesses.put(id, process);
+                ms.setState(ServiceState.PROCESS_READY);
+                notifyListeners(id, ServiceState.PROCESS_READY);
+                Log.i(TAG, "[ServiceManager] " + ms.getDisplayName() + " PROCESS_READY (PID " + pid + ")");
+                ms.appendLog("Process spawned (PID " + pid + " monitoring active)");
+
+                // Background stream reader (ProcessLog pool with zero silent task loss)
+                try {
+                    processLogExecutor.execute(() -> {
+                        try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()))) {
+                            String line;
+                            while ((line = reader.readLine()) != null) {
+                                ms.appendLog(line);
+                            }
+                        } catch (Throwable ignored) {}
+                    });
+                } catch (RejectedExecutionException rex) {
+                    Log.e(TAG, "[ProcessLog] Stream reader registration rejected for " + ms.getDisplayName() + ". Aborting process to avoid pipe deadlock.", rex);
+                    try {
+                        process.destroyForcibly();
+                    } catch (Throwable ignored) {}
+                    activeProcesses.remove(id);
+                    ms.setProcessPid(0);
+                    ms.setLastError("STREAM_REGISTRATION_FAILED: Process log executor saturated. Process aborted to prevent pipe buffer deadlock.");
+                    ms.setState(ServiceState.ERROR);
+                    notifyListeners(id, ServiceState.ERROR);
+                    if (callback != null) {
+                        callback.onResult(new ServiceLifecycleResult.Failure(id, ms.getLastError(), rex));
+                    }
+                    return;
+                }
+
+                // Background exit monitor (Guaranteed observation via primary pool or fallback supervisor)
+                superviseProcessExit(id, process, ctx);
+
+                // Socket and API readiness verification loop
+                serviceExecutor.execute(() -> {
+                    // Phase 1: Wait for TCP socket binding
+                    long socketTimeoutMs = 45000L;
+                    long socketDeadline = System.currentTimeMillis() + socketTimeoutMs;
+                    boolean socketOk = false;
+                    while (System.currentTimeMillis() < socketDeadline && activeProcesses.containsKey(id)) {
+                        if (isPortOccupied(port)) {
+                            socketOk = true;
+                            break;
+                        }
+                        try {
+                            Thread.sleep(300);
+                        } catch (InterruptedException ignored) {
+                            break;
+                        }
+                    }
+
+                    if (!activeProcesses.containsKey(id)) {
+                        return; // Process died before socket opened
+                    }
+
+                    if (!socketOk) {
+                        // Check if process is still actively progressing before destroying
+                        Process liveProc = activeProcesses.get(id);
+                        if (liveProc != null && liveProc.isAlive()) {
+                            Log.w(TAG, "[ServiceManager] " + ms.getDisplayName() + " socket still not bound after " + (socketTimeoutMs / 1000) + "s, but process is alive. Granting 45s grace period...");
+                            long graceDeadline = System.currentTimeMillis() + 45000L;
+                            while (System.currentTimeMillis() < graceDeadline && activeProcesses.containsKey(id)) {
+                                if (isPortOccupied(port)) {
+                                    socketOk = true;
+                                    break;
+                                }
+                                try {
+                                    Thread.sleep(500);
+                                } catch (InterruptedException ignored) {
+                                    break;
+                                }
+                            }
+                        }
+                    }
+
+                    if (!socketOk) {
+                        ms.setLastError("SOCKET_TIMEOUT: Port " + port + " did not bind within timeout window");
+                        ms.setState(ServiceState.ERROR);
+                        destroyProcess(id);
+                        notifyListeners(id, ServiceState.ERROR);
+                        Log.e(TAG, "[ServiceManager] " + ms.getDisplayName() + " SOCKET_TIMEOUT");
+                        return;
+                    }
+
+                    ms.setState(ServiceState.SOCKET_READY);
+                    notifyListeners(id, ServiceState.SOCKET_READY);
+                    Log.i(TAG, "[ServiceManager] " + ms.getDisplayName() + " SOCKET_READY");
+                    ms.appendLog("TCP port " + port + " is open.");
+
+                    // Phase 2: Wait for HTTP API readiness
+                    long apiTimeoutMs = 45000L;
+                    long apiDeadline = System.currentTimeMillis() + apiTimeoutMs;
+                    boolean apiOk = false;
+                    while (System.currentTimeMillis() < apiDeadline && activeProcesses.containsKey(id)) {
+                        if (checkApiReadiness(ms)) {
+                            apiOk = true;
+                            break;
+                        }
+                        try {
+                            Thread.sleep(400);
+                        } catch (InterruptedException ignored) {
+                            break;
+                        }
+                    }
+
+                    if (!activeProcesses.containsKey(id)) {
+                        return; // Process died during API readiness check
+                    }
+
+                    if (!apiOk) {
+                        ms.setLastError("HTTP_TIMEOUT: Service API did not respond within " + (apiTimeoutMs / 1000) + "s");
+                        ms.setState(ServiceState.UNHEALTHY);
+                        notifyListeners(id, ServiceState.UNHEALTHY);
+                        Log.w(TAG, "[ServiceManager] " + ms.getDisplayName() + " HTTP_TIMEOUT (UNHEALTHY)");
+                        return;
+                    }
+
+                    ms.setState(ServiceState.API_READY);
+                    notifyListeners(id, ServiceState.API_READY);
+                    Log.i(TAG, "[ServiceManager] " + ms.getDisplayName() + " API_READY");
+                    ms.appendLog("HTTP API verified and ready.");
+                    if ("transmission".equalsIgnoreCase(id)) {
+                        MediaStorageManager.getInstance(appContext).setTransmissionSessionLimits(true, 0.0);
+                    }
+
+                    // Fully running
+                    ms.setState(ServiceState.RUNNING);
+                    ms.setHealthy(true);
+                    ms.resetCrashCount();
+                    notifyListeners(id, ServiceState.RUNNING);
+                    Log.i(TAG, "[ServiceManager] " + ms.getDisplayName() + " RUNNING");
+                    ms.appendLog("Service is running and fully operational.");
+                    if (callback != null) {
+                        callback.onResult(new ServiceLifecycleResult.Success(id, ms.getDisplayName() + " running and operational"));
+                    }
+
+                    // Automatically wire service with stack in background
+                    try {
+                        scheduleAutoWireDebounced(2500);
+                    } catch (RejectedExecutionException rex) {
+                        Log.w(TAG, "[ServiceManager] Service wiring deferred under load: " + rex.getMessage());
+                    }
+                });
+
+            } catch (Exception e) {
+                Log.e(TAG, "Failed to start service " + id, e);
+                ms.setLastError("PROCESS_START_FAILED: " + e.getMessage());
+                ms.setState(ServiceState.ERROR);
+                notifyListeners(id, ServiceState.ERROR);
+                if (callback != null) {
+                    callback.onResult(new ServiceLifecycleResult.Failure(id, "Failed to start service: " + e.getMessage(), e));
+                }
+            }
+        });
+        } catch (RejectedExecutionException rex) {
+            Log.e(TAG, "[ServiceManager] Lifecycle executor rejected start for " + id + ": queue saturated", rex);
+            synchronized (ms) {
+                ms.setState(ServiceState.ERROR);
+                ms.setLastError("RESOURCE_EXHAUSTED: Lifecycle executor rejected start task under high load.");
+            }
+            notifyListeners(id, ServiceState.ERROR);
+            if (callback != null) {
+                callback.onResult(new ServiceLifecycleResult.Failure(id, "Lifecycle executor rejected start task under high load", rex));
+            }
+        }
+    }
+
+    @Override
+    public void stopService(String id) {
+        stopService(id, null);
+    }
+
+    @Override
+    public void stopService(String id, ServiceLifecycleCallback callback) {
+        try { NetworkPolicyEnforcer.onStopRequested(appContext, id); } catch (Throwable ignored) {}
+        recordServiceActive(id, false);
+        ManagedService ms = services.get(id);
+        if (ms == null) {
+            if (callback != null) {
+                callback.onResult(new ServiceLifecycleResult.Failure(id, "Service not found in registry", null));
+            }
+            return;
+        }
+
+        if ("jellyfin".equalsIgnoreCase(id)) {
+            JellyfinController.getInstance().stop();
+            if (callback != null) {
+                callback.onResult(new ServiceLifecycleResult.Success("jellyfin", "Jellyfin stop initiated"));
+            }
+            return;
+        }
+
+        final ServiceState previousState;
+        synchronized (ms) {
+            if (ms.getState() == ServiceState.STOPPED || ms.getState() == ServiceState.NOT_INSTALLED) {
+                Log.d(TAG, "Service " + id + " is already stopped. Ignoring redundant stop.");
+                if (callback != null) {
+                    callback.onResult(new ServiceLifecycleResult.Skipped(id, "Service is already stopped"));
+                }
+                return;
+            }
+            if (ms.getState() == ServiceState.STOPPING) {
+                Log.d(TAG, "Service " + id + " is already stopping. Ignoring redundant stop.");
+                if (callback != null) {
+                    callback.onResult(new ServiceLifecycleResult.Skipped(id, "Service is already stopping"));
+                }
+                return;
+            }
+            previousState = ms.getState();
+            ms.setUserStopped(true);
+            ms.resetCrashCount();
+            ms.setState(ServiceState.STOPPING);
+        }
+
+        notifyListeners(id, ServiceState.STOPPING);
+        Log.i(TAG, "[ServiceManager] " + ms.getDisplayName() + " STOPPING");
+        ms.appendLog("Stopping service...");
+
+        try {
+            serviceExecutor.execute(() -> {
+                Process p = activeProcesses.remove(id);
+                if (p != null) {
+                    if ("transmission".equalsIgnoreCase(id)) {
+                        stopTransmissionGracefully(p, ms);
+                    } else {
+                        p.destroy();
+                        try {
+                            boolean exited = false;
+                            for (int i = 0; i < 30; i++) {
+                                if (!p.isAlive()) {
+                                    exited = true;
+                                    break;
+                                }
+                                Thread.sleep(100);
+                            }
+                            if (!exited) {
+                                p.destroyForcibly();
+                            }
+                        } catch (Throwable ignored) {}
+                    }
+                }
+
+                long recordedPid = ms.getProcessPid();
+                if (recordedPid > 0 && recordedPid != android.os.Process.myPid()) {
+                    try {
+                        android.os.Process.sendSignal((int) recordedPid, 15);
+                        android.os.Process.killProcess((int) recordedPid);
+                        android.os.Process.sendSignal((int) recordedPid, 9);
+                    } catch (Throwable ignored) {}
+                }
+
+                int defaultPort = ms.getManifest().getDefaultPort();
+                reclaimPort(defaultPort, id);
+
+                if (ms.getState() != ServiceState.NOT_INSTALLED) {
+                    ms.setState(ServiceState.STOPPED);
+                    notifyListeners(id, ServiceState.STOPPED);
+                }
+                ms.setHealthy(false);
+                ms.setProcessPid(0);
+                ms.appendLog("Service stopped.");
+                Log.i(TAG, "[ServiceManager] " + ms.getDisplayName() + " STOPPED");
+                scheduleAutoWireDebounced(1500);
+
+                if (callback != null) {
+                    callback.onResult(new ServiceLifecycleResult.Success(id, ms.getDisplayName() + " stopped successfully"));
+                }
+            });
+        } catch (RejectedExecutionException rex) {
+            Log.e(TAG, "[ServiceManager] Lifecycle executor rejected stop for " + id + ": queue saturated", rex);
+            synchronized (ms) {
+                ms.setState(previousState != null ? previousState : ServiceState.RUNNING);
+                ms.setLastError("RESOURCE_EXHAUSTED: Lifecycle executor rejected stop task under high load.");
+            }
+            notifyListeners(id, ms.getState());
+            if (callback != null) {
+                callback.onResult(new ServiceLifecycleResult.Failure(id, "Lifecycle executor rejected stop task under high load", rex));
+            }
+        }
+    }
+
+    public static boolean deleteRecursive(File f) {
+        if (f == null || (!f.exists() && !com.jellyarr.app.util.Files.isSymlink(f))) return true;
+        // A link is removed as a link: never follow it into the folder it points to.
+        if (com.jellyarr.app.util.Files.isSymlink(f)) return f.delete();
+        try {
+            String canonical = f.getCanonicalPath();
+            File home = TermuxConstants.TERMUX_HOME_DIR.getCanonicalFile();
+            File filesDir = TermuxConstants.TERMUX_FILES_DIR.getCanonicalFile();
+            if (canonical.equals(home.getPath()) || canonical.equals(filesDir.getPath())) {
+                Log.e(TAG, "Refusing recursive deletion of app root directory: " + canonical);
+                return false;
+            }
+            boolean isAllowed = canonical.startsWith(home.getPath() + File.separator) ||
+                                canonical.startsWith(filesDir.getPath() + File.separator);
+            if (!isAllowed) {
+                Log.e(TAG, "Refusing recursive deletion outside permitted app directories: " + canonical);
+                return false;
+            }
+        } catch (Throwable t) {
+            Log.e(TAG, "Cannot canonicalize path for deletion check: " + f.getAbsolutePath());
+            return false;
+        }
+
+        if (f.isDirectory()) {
+            File[] children = f.listFiles();
+            if (children != null) {
+                for (File child : children) {
+                    deleteRecursive(child);
+                }
+            }
+        }
+        f.setWritable(true, false);
+        return f.delete();
+    }
+
+    public void uninstallService(String id, Runnable onComplete) {
+        uninstallService(id, false, onComplete);
+    }
+
+    public void uninstallService(String id, boolean purgeConfig, Runnable onComplete) {
+        recordServiceActive(id, false);
+        serviceExecutor.execute(() -> {
+            ManagedService ms = services.get(id);
+            if (ms == null || ms.getManifest().isCore()) {
+                if (onComplete != null) mainHandler.post(onComplete);
+                return;
+            }
+
+            Log.i(TAG, "[ServiceManager] Uninstalling service: " + ms.getDisplayName() + " (purgeConfig=" + purgeConfig + ")");
+            ms.setUserStopped(true);
+            ms.resetCrashCount();
+            ms.setState(ServiceState.STOPPING);
+            notifyListeners(id, ServiceState.STOPPING);
+
+            // 1. Terminate running process
+            Process p = activeProcesses.remove(id);
+            if (p != null) {
+                try {
+                    p.destroy();
+                    for (int i = 0; i < 15; i++) {
+                        if (!p.isAlive()) break;
+                        Thread.sleep(100);
+                    }
+                    p.destroyForcibly();
+                } catch (Throwable ignored) {}
+            }
+
+            long recordedPid = ms.getProcessPid();
+            if (recordedPid > 0 && recordedPid != android.os.Process.myPid()) {
+                try {
+                    android.os.Process.sendSignal((int) recordedPid, 15);
+                    android.os.Process.killProcess((int) recordedPid);
+                    android.os.Process.sendSignal((int) recordedPid, 9);
+                } catch (Throwable ignored) {}
+            }
+
+            try {
+                String execPath = ms.getManifest().getExecutableOrDllPath();
+                if (execPath != null && !execPath.trim().isEmpty()) {
+                    String execName = new File(execPath).getName();
+                    killProcessByPattern(execName);
+                }
+            } catch (Throwable ignored) {}
+
+            // Wait for file handles to close
+            try { Thread.sleep(300); } catch (InterruptedException ignored) {}
+
+            // 2. Eradicate installation & configuration directories
+            ServiceManifest manifest = ms.getManifest();
+            File home = TermuxConstants.TERMUX_HOME_DIR;
+            File prefix = TermuxConstants.TERMUX_PREFIX_DIR;
+
+            // Delete specific executable if outside install dir or in prefix/bin
+            if (manifest.getExecutableOrDllPath() != null) {
+                File exe = new File(manifest.getExecutableOrDllPath());
+                if (exe.exists()) {
+                    exe.delete();
+                }
+            }
+
+            // Delete installDir safely (only if not prefix/bin / prefix / lib / home)
+            if (manifest.getInstallDir() != null) {
+                File installDir = new File(manifest.getInstallDir());
+                if (!installDir.equals(prefix) && !installDir.equals(new File(prefix, "bin"))
+                        && !installDir.equals(new File(prefix, "lib")) && !installDir.equals(home)) {
+                    deleteRecursive(installDir);
+                }
+            }
+
+            // Delete configDir if requested
+            if (purgeConfig && manifest.getConfigDir() != null) {
+                File configDir = new File(manifest.getConfigDir());
+                if (!configDir.equals(home)) {
+                    deleteRecursive(configDir);
+                }
+            }
+
+            // Delete dataDir
+            if (manifest.getDataDir() != null) {
+                File dataDir = new File(manifest.getDataDir());
+                if (!dataDir.equals(home) && !dataDir.equals(manifest.getConfigDir()) && !dataDir.equals(manifest.getInstallDir())) {
+                    deleteRecursive(dataDir);
+                }
+            }
+
+            // Delete logDir
+            if (manifest.getLogDir() != null) {
+                File logDir = new File(manifest.getLogDir());
+                if (!logDir.equals(home) && !logDir.equals(manifest.getConfigDir())) {
+                    deleteRecursive(logDir);
+                }
+            }
+
+            // 3. Mark state definitively as NOT_INSTALLED
+            ms.setState(ServiceState.NOT_INSTALLED);
+            ms.setHealthy(false);
+            ms.setProcessPid(0);
+            ms.setUserStopped(false);
+            ms.appendLog("Service uninstalled and storage reclaimed.");
+            notifyListeners(id, ServiceState.NOT_INSTALLED);
+            Log.i(TAG, "[ServiceManager] " + ms.getDisplayName() + " uninstalled successfully.");
+
+            // Resynchronize media stack auto-wiring in background after service removal
+            autoWireStack(null);
+
+            if (onComplete != null) {
+                mainHandler.post(onComplete);
+            }
+        });
+    }
+
+    @Override
+    public void restartService(String id) {
+        restartService(id, appContext, null);
+    }
+
+    public void restartService(String id, Context ctx) {
+        restartService(id, ctx, null);
+    }
+
+    @Override
+    public void restartService(String id, ServiceLifecycleCallback callback) {
+        restartService(id, appContext, callback);
+    }
+
+    public void restartService(String id, Context ctx, ServiceLifecycleCallback callback) {
+        ManagedService ms = services.get(id);
+        if (ms == null) {
+            if (callback != null) {
+                callback.onResult(new ServiceLifecycleResult.Failure(id, "Service not found in registry", null));
+            }
+            return;
+        }
+
+        Log.i(TAG, "[ServiceManager] Restart requested for " + ms.getDisplayName());
+        stopService(id, stopResult -> {
+            try {
+                serviceExecutor.execute(() -> {
+                    long deadline = System.currentTimeMillis() + 10000L;
+                    int port = ms.getManifest().getDefaultPort();
+
+                    while (System.currentTimeMillis() < deadline) {
+                        Process p = activeProcesses.get(id);
+                        boolean isProcAlive = false;
+                        if (p != null) {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                isProcAlive = p.isAlive();
+                            } else {
+                                try {
+                                    p.exitValue();
+                                    isProcAlive = false;
+                                } catch (IllegalThreadStateException ignored) {
+                                    isProcAlive = true;
+                                }
+                            }
+                        }
+
+                        boolean portOccupied = isPortOccupied(port);
+                        if ("jellyfin".equalsIgnoreCase(id)) {
+                            boolean jfStopped = JellyfinController.getInstance().getState() == JellyfinController.State.STOPPED;
+                            if (jfStopped && !portOccupied) {
+                                Log.i(TAG, "[ServiceManager] Confirmed termination for Jellyfin. Proceeding with restart.");
+                                break;
+                            }
+                        } else {
+                            if (!isProcAlive && !portOccupied) {
+                                Log.i(TAG, "[ServiceManager] Confirmed termination for " + ms.getDisplayName() + ". Proceeding with restart.");
+                                break;
+                            }
+                        }
+
+                        try {
+                            Thread.sleep(150);
+                        } catch (InterruptedException e) {
+                            Thread.currentThread().interrupt();
+                            break;
+                        }
+                    }
+
+                    Process remainingProc = activeProcesses.get(id);
+                    if (remainingProc != null) {
+                        Log.w(TAG, "[ServiceManager] Process for " + ms.getDisplayName() + " did not terminate cleanly within deadline. Destroying forcibly.");
+                        remainingProc.destroyForcibly();
+                        activeProcesses.remove(id);
+                    }
+
+                    startService(id, ctx, callback);
+                });
+            } catch (RejectedExecutionException rex) {
+                Log.e(TAG, "[ServiceManager] Lifecycle executor rejected restart wait for " + id, rex);
+                if (callback != null) {
+                    callback.onResult(new ServiceLifecycleResult.Failure(id, "Lifecycle executor rejected restart wait task", rex));
+                }
+            }
+        });
+    }
+
+    @Override
+    public boolean isServiceRunning(String id) {
+        ManagedService ms = getService(id);
+        return ms != null && ms.isRunning();
+    }
+
+    public void superviseProcessExit(final String id, final Process process, final Context ctx) {
+        processExitSupervisor.supervise(id, process, (exitCode) -> onProcessExited(id, exitCode, ctx));
+    }
+
+    private void onProcessExited(final String id, final int exitCode, final Context ctx) {
+        activeProcesses.remove(id);
+        processExitSupervisor.unregister(id);
+        ManagedService ms = services.get(id);
+        if (ms == null) return;
+        ms.appendLog("Process exited with code: " + exitCode);
+        Log.i(TAG, "[ServiceManager] " + ms.getDisplayName() + " process exited with code " + exitCode);
+
+        if (ms.isUserStopped() || ms.getState() == ServiceState.STOPPING) {
+            ms.setState(ServiceState.STOPPED);
+            ms.setHealthy(false);
+            ms.setProcessPid(0);
+            notifyListeners(id, ServiceState.STOPPED);
+            Log.i(TAG, "[ServiceManager] " + ms.getDisplayName() + " STOPPED (intentional)");
+        } else {
+            // Check storage before auto-restart to prevent endless crash loops on low storage
+            long exitStorageMb = 0;
+            try {
+                android.os.StatFs stat = new android.os.StatFs(TermuxConstants.TERMUX_FILES_DIR.getAbsolutePath());
+                exitStorageMb = stat.getAvailableBytes() / (1024 * 1024);
+            } catch (Throwable ignored) {}
+
+            if (exitStorageMb < 50) {
+                ms.setLastError("STORAGE_IS_FULL: Device storage is full (" + exitStorageMb + " MB free). Halting auto-restart.");
+                ms.setState(ServiceState.ERROR);
+                ms.setHealthy(false);
+                ms.setProcessPid(0);
+                notifyListeners(id, ServiceState.ERROR);
+                Log.e(TAG, "[ServiceManager] " + ms.getDisplayName() + " STORAGE_IS_FULL. Auto-restart halted.");
+                return;
+            }
+
+            ms.recordCrash();
+            int crashes = ms.getCrashCount();
+            if (crashes > 5) {
+                recordServiceActive(id, false);
+                ms.setLastError("CRASH_LOOP_PROTECTION: Repeated failures (" + crashes + " crashes). Auto-restart halted.");
+                ms.setState(ServiceState.CRASH_LOOP_PROTECTION);
+                ms.setHealthy(false);
+                ms.setProcessPid(0);
+                notifyListeners(id, ServiceState.CRASH_LOOP_PROTECTION);
+                Log.e(TAG, "[ServiceManager] " + ms.getDisplayName() + " CRASH_LOOP_PROTECTION: Halted after " + crashes + " crashes");
+            } else {
+                // Exponential backoff: 5s, 15s, 30s, 60s, 300s
+                long backoffMs;
+                switch (crashes) {
+                    case 1: backoffMs = 5000; break;
+                    case 2: backoffMs = 15000; break;
+                    case 3: backoffMs = 30000; break;
+                    case 4: backoffMs = 60000; break;
+                    default: backoffMs = 300000; break;
+                }
+                ms.setLastError("RECOVERING: Exited unexpectedly with code " + exitCode + ". Restarting in " + (backoffMs / 1000) + "s (Attempt " + crashes + "/5)");
+                ms.setState(ServiceState.RECOVERING);
+                ms.setHealthy(false);
+                ms.setProcessPid(0);
+                notifyListeners(id, ServiceState.RECOVERING);
+                Log.w(TAG, "[ServiceManager] " + ms.getDisplayName() + " crashed (code " + exitCode + "). Auto-restarting in " + (backoffMs / 1000) + "s (attempt " + crashes + "/5)...");
+                mainHandler.postDelayed(() -> {
+                    if (!ms.isUserStopped() && !ms.isRunning() && ms.isEnabled() && !ms.isBlocked()) {
+                        Log.i(TAG, "[ServiceManager] Auto-restarting " + ms.getDisplayName());
+                        startService(id, ctx);
+                    }
+                }, backoffMs);
+            }
+        }
+    }
+
+    public void shutdown() {
+        serviceExecutor.shutdown();
+        processLogExecutor.shutdown();
+        processExitSupervisor.shutdown();
+        dedupScheduler.shutdown();
+    }
+
+    public void resetCrashLoop(String id) {
+        ManagedService ms = services.get(id);
+        if (ms != null) {
+            ms.resetCrashCount();
+            ms.setLastError(null);
+            ms.setState(ms.isInstalled() ? ServiceState.STOPPED : ServiceState.NOT_INSTALLED);
+            notifyListeners(id, ms.getState());
+        }
+    }
+
+    private void destroyProcess(String id) {
+        Process p = activeProcesses.remove(id);
+        if (p != null) {
+            try {
+                p.destroy();
+                for (int i = 0; i < 20; i++) {
+                    if (!p.isAlive()) break;
+                    Thread.sleep(100);
+                }
+                p.destroyForcibly();
+            } catch (Throwable ignored) {}
+        }
+        ManagedService ms = services.get(id);
+        if (ms != null) {
+            long recordedPid = ms.getProcessPid();
+            if (recordedPid > 0 && recordedPid != android.os.Process.myPid()) {
+                try {
+                    android.os.Process.killProcess((int) recordedPid);
+                    android.os.Process.sendSignal((int) recordedPid, 9);
+                } catch (Throwable ignored) {}
+            }
+        }
+    }
+
+    private long extractPid(Process p) {
+        if (p == null) return 0;
+        try {
+            java.lang.reflect.Field f = p.getClass().getDeclaredField("pid");
+            f.setAccessible(true);
+            return f.getLong(p);
+        } catch (Throwable ignored) {}
+        try {
+            String str = p.toString();
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("pid=(\\d+)").matcher(str);
+            if (m.find()) {
+                return Long.parseLong(m.group(1));
+            }
+        } catch (Throwable ignored) {}
+        return 0;
+    }
+
+    public void killProcessByPattern(String pattern) {
+        if (pattern == null || pattern.isEmpty()) return;
+        try {
+            int myPid = android.os.Process.myPid();
+            File procDir = new File("/proc");
+            File[] files = procDir.listFiles();
+            if (files == null) return;
+            byte[] buf = new byte[2048];
+            for (File file : files) {
+                if (!file.isDirectory()) continue;
+                String name = file.getName();
+                if (!name.matches("\\d+")) continue;
+                int pid;
+                try {
+                    pid = Integer.parseInt(name);
+                } catch (NumberFormatException ignored) {
+                    continue;
+                }
+                if (pid == myPid) continue;
+
+                File cmdlineFile = new File(file, "cmdline");
+                if (!cmdlineFile.exists() || !cmdlineFile.canRead()) continue;
+
+                int read = 0;
+                try (FileInputStream fis = new FileInputStream(cmdlineFile)) {
+                    read = fis.read(buf);
+                } catch (Throwable ignored) {}
+
+                if (read <= 0) continue;
+                String cmdline = new String(buf, 0, read, StandardCharsets.UTF_8).replace('\0', ' ');
+                if (cmdline.toLowerCase(Locale.ROOT).contains(pattern.toLowerCase(Locale.ROOT))) {
+                    Log.i(TAG, "[ProcessTerminator] Terminating matching PID " + pid + " (" + pattern + "): " + cmdline);
+                    try {
+                        android.os.Process.sendSignal(pid, 15);
+                    } catch (Throwable ignored) {}
+                    try {
+                        android.os.Process.killProcess(pid);
+                    } catch (Throwable ignored) {}
+                    try {
+                        android.os.Process.sendSignal(pid, 9);
+                    } catch (Throwable ignored) {}
+                    try {
+                        java.lang.Runtime.getRuntime().exec(new String[]{"/system/bin/kill", "-9", String.valueOf(pid)});
+                    } catch (Throwable ignored) {}
+                }
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "Error in killProcessByPattern for " + pattern + ": " + t.getMessage());
+        }
+    }
+
+    public long findPidByPattern(String pattern) {
+        if (pattern == null || pattern.isEmpty()) return 0;
+        try {
+            int myPid = android.os.Process.myPid();
+            File procDir = new File("/proc");
+            File[] files = procDir.listFiles();
+            if (files == null) return 0;
+            byte[] buf = new byte[2048];
+            for (File file : files) {
+                if (!file.isDirectory()) continue;
+                String name = file.getName();
+                if (!name.matches("\\d+")) continue;
+                int pid;
+                try {
+                    pid = Integer.parseInt(name);
+                } catch (NumberFormatException ignored) {
+                    continue;
+                }
+                if (pid == myPid) continue;
+
+                File cmdlineFile = new File(file, "cmdline");
+                if (!cmdlineFile.exists() || !cmdlineFile.canRead()) continue;
+
+                int read = 0;
+                try (FileInputStream fis = new FileInputStream(cmdlineFile)) {
+                    read = fis.read(buf);
+                } catch (Throwable ignored) {}
+
+                if (read <= 0) continue;
+                String cmdline = new String(buf, 0, read, StandardCharsets.UTF_8).replace('\0', ' ');
+                if (cmdline.toLowerCase(Locale.ROOT).contains(pattern.toLowerCase(Locale.ROOT))) {
+                    return pid;
+                }
+            }
+        } catch (Throwable ignored) {}
+        return 0;
+    }
+
+    public static int findPidListeningOnPort(int targetPort) {
+        String hexPort = String.format(Locale.ROOT, "%04X", targetPort);
+        Set<String> inodes = new HashSet<>();
+
+        for (String tcpPath : new String[]{"/proc/net/tcp", "/proc/net/tcp6"}) {
+            File tcpFile = new File(tcpPath);
+            if (!tcpFile.exists() || !tcpFile.canRead()) continue;
+            try (BufferedReader br = new BufferedReader(new InputStreamReader(new FileInputStream(tcpFile), StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = br.readLine()) != null) {
+                    line = line.trim();
+                    String[] tokens = line.split("\\s+");
+                    if (tokens.length >= 10) {
+                        String localAddr = tokens[1];
+                        String state = tokens[3];
+                        if ("0A".equalsIgnoreCase(state) && localAddr.toUpperCase(Locale.ROOT).endsWith(":" + hexPort)) {
+                            String inode = tokens[9];
+                            if (!"0".equals(inode)) {
+                                inodes.add(inode);
+                            }
+                        }
+                    }
+                }
+            } catch (Throwable ignored) {}
+        }
+
+        if (inodes.isEmpty()) return 0;
+
+        int myPid = android.os.Process.myPid();
+        File procDir = new File("/proc");
+        File[] procFiles = procDir.listFiles();
+        if (procFiles == null) return 0;
+
+        for (File f : procFiles) {
+            if (!f.isDirectory()) continue;
+            String name = f.getName();
+            if (!name.matches("\\d+")) continue;
+            int pid;
+            try {
+                pid = Integer.parseInt(name);
+            } catch (Exception ignored) { continue; }
+            if (pid == myPid) continue;
+
+            File fdDir = new File(f, "fd");
+            File[] fds = fdDir.listFiles();
+            if (fds == null) continue;
+            for (File fd : fds) {
+                try {
+                    String target = Os.readlink(fd.getAbsolutePath());
+                    for (String inode : inodes) {
+                        if (target != null && target.contains("socket:[" + inode + "]")) {
+                            return pid;
+                        }
+                    }
+                } catch (Throwable ignored) {}
+            }
+        }
+        return 0;
+    }
+
+    public boolean reclaimPort(int port, String serviceId) {
+        if (!isPortOccupied(port)) return true;
+
+        Log.w(TAG, "[PortReclaimer] Port " + port + " is occupied. Reclaiming for " + serviceId + "...");
+
+        // 1. Target by known process name / patterns
+        if (serviceId != null) {
+            killProcessByPattern(serviceId);
+            if ("jellyfin".equalsIgnoreCase(serviceId)) {
+                killProcessByPattern("jellyfin.dll");
+                killProcessByPattern("jellyfin");
+            } else if ("transmission".equalsIgnoreCase(serviceId)) {
+                killProcessByPattern("transmission-daemon");
+            } else if ("torrserver".equalsIgnoreCase(serviceId)) {
+                killProcessByPattern("torrserver");
+            }
+        }
+
+        // 2. Target specific listening PID
+        int listeningPid = findPidListeningOnPort(port);
+        if (listeningPid > 0 && listeningPid != android.os.Process.myPid()) {
+            Log.i(TAG, "[PortReclaimer] Identified PID " + listeningPid + " on port " + port + ". Terminating...");
+            try {
+                android.os.Process.sendSignal(listeningPid, 15);
+                android.os.Process.killProcess(listeningPid);
+                android.os.Process.sendSignal(listeningPid, 9);
+                java.lang.Runtime.getRuntime().exec(new String[]{"/system/bin/kill", "-9", String.valueOf(listeningPid)});
+            } catch (Throwable ignored) {}
+        }
+
+        // 3. Poll for port release up to 2500ms
+        for (int i = 0; i < 10; i++) {
+            try {
+                Thread.sleep(250);
+            } catch (InterruptedException ignored) {}
+            if (!isPortOccupied(port)) {
+                Log.i(TAG, "[PortReclaimer] Port " + port + " released successfully after " + ((i + 1) * 250) + "ms.");
+                return true;
+            }
+        }
+
+        return !isPortOccupied(port);
+    }
+
+    public int reclaimAllZombiePorts() {
+        int reclaimedCount = 0;
+        int[] ports = {8096, 7878, 8989, 9696, 9091};
+        String[] ids = {"jellyfin", "transmission"};
+        for (int i = 0; i < ports.length; i++) {
+            int port = ports[i];
+            String id = ids[i];
+            boolean isManagedRunning = false;
+            if ("jellyfin".equalsIgnoreCase(id)) {
+                JellyfinController jc = JellyfinController.getInstance();
+                isManagedRunning = (jc != null && jc.isRunning());
+            } else {
+                ManagedService ms = getService(id);
+                isManagedRunning = (ms != null && ms.isRunning());
+            }
+            if (!isManagedRunning && isPortOccupied(port)) {
+                if (reclaimPort(port, id)) {
+                    reclaimedCount++;
+                }
+            }
+        }
+        return reclaimedCount;
+    }
+
+    private void stopTransmissionGracefully(Process p, ManagedService ms) {
+        if (ms != null) ms.appendLog("Sending Transmission session-close RPC to flush resume data...");
+        try {
+            String rpcUrl = "http://127.0.0.1:9091/transmission/rpc";
+            HttpURLConnection conn = (HttpURLConnection) new URL(rpcUrl).openConnection();
+            com.jellyarr.app.UnifiedAccount.authorize(conn, appContext);
+            conn.setRequestMethod("POST");
+            conn.setConnectTimeout(1500);
+            conn.setReadTimeout(1500);
+            conn.setDoOutput(true);
+            conn.getOutputStream().write("{\"method\":\"session-close\"}".getBytes(StandardCharsets.UTF_8));
+            int code = conn.getResponseCode();
+            if (code == 409) {
+                String sid = conn.getHeaderField("X-Transmission-Session-Id");
+                conn.disconnect();
+                if (sid != null) {
+                    conn = (HttpURLConnection) new URL(rpcUrl).openConnection();
+                    com.jellyarr.app.UnifiedAccount.authorize(conn, appContext);
+                    conn.setRequestMethod("POST");
+                    conn.setRequestProperty("X-Transmission-Session-Id", sid);
+                    conn.setConnectTimeout(1500);
+                    conn.setReadTimeout(1500);
+                    conn.setDoOutput(true);
+                    conn.getOutputStream().write("{\"method\":\"session-close\"}".getBytes(StandardCharsets.UTF_8));
+                    conn.getResponseCode();
+                    conn.disconnect();
+                }
+            } else {
+                conn.disconnect();
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "Transmission session-close RPC error: " + t.getMessage());
+        }
+
+        // Wait up to 4.5 seconds for transmission-daemon to cleanly write .resume files and exit
+        if (p != null) {
+            try {
+                boolean exited = false;
+                for (int i = 0; i < 45; i++) {
+                    if (!p.isAlive()) {
+                        exited = true;
+                        break;
+                    }
+                    Thread.sleep(100);
+                }
+                if (!exited) {
+                    p.destroy();
+                    for (int i = 0; i < 15; i++) {
+                        if (!p.isAlive()) {
+                            exited = true;
+                            break;
+                        }
+                        Thread.sleep(100);
+                    }
+                    if (!exited) {
+                        p.destroyForcibly();
+                    }
+                }
+            } catch (Throwable ignored) {}
+        }
+    }
+
+
+    private void deployFfmpegWrappersAndSymlinks(File serviceDir) {
+        try {
+            File prefix = TermuxConstants.TERMUX_PREFIX_DIR;
+            File prefixBin = new File(prefix, "bin");
+            File prefixLib = new File(prefix, "lib");
+            File jfOptLib = new File(prefix, "opt/jellyfin/lib");
+            File jfOptBin = new File(prefix, "opt/jellyfin/bin");
+
+            if (!prefixBin.exists()) prefixBin.mkdirs();
+            if (!prefixLib.exists()) prefixLib.mkdirs();
+
+            // 1. Symlink all libav*.so from opt/jellyfin/lib into prefix/lib
+            if (jfOptLib.exists()) {
+                File[] soFiles = jfOptLib.listFiles();
+                if (soFiles != null) {
+                    for (File so : soFiles) {
+                        if (so.getName().endsWith(".so") || so.getName().contains(".so.")) {
+                            File targetSo = new File(prefixLib, so.getName());
+                            if (!targetSo.exists()) {
+                                try {
+                                    android.system.Os.symlink(so.getAbsolutePath(), targetSo.getAbsolutePath());
+                                } catch (Throwable ignored) {}
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 2. Deploy wrapper script for ffprobe and ffmpeg
+            String[] bins = {"ffprobe", "ffmpeg"};
+            for (String b : bins) {
+                File realBin = new File(jfOptBin, b);
+                String scriptContent = "#!/system/bin/sh\n" +
+                        "export LD_LIBRARY_PATH=" + jfOptLib.getAbsolutePath() + ":" + prefixLib.getAbsolutePath() + ":$LD_LIBRARY_PATH\n" +
+                        "exec " + realBin.getAbsolutePath() + " \"$@\"\n";
+
+                File wrapperBin = new File(prefixBin, b);
+                writeExecutableScript(wrapperBin, scriptContent);
+
+                if (serviceDir != null && serviceDir.exists()) {
+                    File svcWrapper = new File(serviceDir, b);
+                    writeExecutableScript(svcWrapper, scriptContent);
+                }
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "Error deploying ffmpeg wrappers: " + t.getMessage());
+        }
+    }
+
+    private void writeExecutableScript(File targetFile, String content) {
+        try {
+            try (FileOutputStream fos = new FileOutputStream(targetFile)) {
+                fos.write(content.getBytes(StandardCharsets.UTF_8));
+            }
+            targetFile.setExecutable(true, false);
+            targetFile.setReadable(true, false);
+            try {
+                android.system.Os.chmod(targetFile.getAbsolutePath(), 0755);
+            } catch (Throwable ignored) {}
+        } catch (Throwable ignored) {}
+    }
+
+
+
+
+
+    public void ensureServiceConfigSanitized(String serviceId) {
+        if ("transmission".equalsIgnoreCase(serviceId)) {
+            File home = TermuxConstants.TERMUX_HOME_DIR;
+            sanitizeTransmissionConfig(new File(home, ".config/transmission-daemon"));
+            return;
+        }
+    }
+
+    private void sanitizeTransmissionConfig(File configDir) {
+        try {
+            if (!configDir.exists()) configDir.mkdirs();
+            File settingsJson = new File(configDir, "settings.json");
+            String torrentsDir = MediaStorageManager.getInstance(appContext).getTransmissionDownloadsDir().getAbsolutePath();
+            File torrentsDirFile = new File(torrentsDir);
+            if (!torrentsDirFile.exists()) torrentsDirFile.mkdirs();
+
+            if (!settingsJson.exists()) {
+                String initJson = "{\n" +
+                        "  \"download-dir\": \"" + torrentsDir + "\",\n" +
+                        "  \"incomplete-dir\": \"" + torrentsDir + "\",\n" +
+                        "  \"incomplete-dir-enabled\": false,\n" +
+                        "  \"ratio-limit\": 0.0,\n" +
+                        "  \"ratio-limit-enabled\": true,\n" +
+                        "  \"idle-seeding-limit\": 0,\n" +
+                        "  \"idle-seeding-limit-enabled\": true,\n" +
+                        "  \"rpc-enabled\": true,\n" +
+                        "  \"rpc-port\": 9091,\n" +
+                        "  \"rpc-bind-address\": \"0.0.0.0\",\n" +
+                        "  \"rpc-whitelist-enabled\": false,\n" +
+                        "  \"rpc-host-whitelist-enabled\": false,\n" +
+                        "  \"rpc-authentication-required\": false,\n" +
+                        "  \"dht-enabled\": true,\n" +
+                        "  \"lpd-enabled\": false,\n" +
+                        "  \"utp-enabled\": true,\n" +
+                        "  \"pex-enabled\": true,\n" +
+                        "  \"port-forwarding-enabled\": false\n" +
+                        "}\n";
+                try (FileOutputStream fos = new FileOutputStream(settingsJson)) {
+                    fos.write(initJson.getBytes(StandardCharsets.UTF_8));
+                }
+                return;
+            }
+
+            try {
+                StringBuilder sbJson = new StringBuilder();
+                try (BufferedReader reader = new BufferedReader(new FileReader(settingsJson))) {
+                    String l;
+                    while ((l = reader.readLine()) != null) sbJson.append(l).append("\n");
+                }
+                org.json.JSONObject conf = new org.json.JSONObject(sbJson.toString());
+                conf.put("rpc-whitelist-enabled", false);
+                conf.put("rpc-host-whitelist-enabled", false);
+                boolean unifiedAuth = com.jellyarr.app.UnifiedAccount.isConfigured(appContext);
+                conf.put("rpc-authentication-required", unifiedAuth);
+                if (unifiedAuth) {
+                    conf.put("rpc-username", com.jellyarr.app.UnifiedAccount.getUsername(appContext));
+                    conf.put("rpc-password", com.jellyarr.app.UnifiedAccount.getPassword(appContext));
+                }
+                conf.put("dht-enabled", true);
+                conf.put("pex-enabled", true);
+                conf.put("lpd-enabled", false);
+                conf.put("utp-enabled", true);
+                conf.put("port-forwarding-enabled", false);
+                conf.put("download-dir", torrentsDir);
+                conf.put("incomplete-dir", torrentsDir);
+                conf.put("incomplete-dir-enabled", false);
+                conf.put("ratio-limit", 0.0);
+                conf.put("ratio-limit-enabled", true);
+                conf.put("idle-seeding-limit", 0);
+                conf.put("idle-seeding-limit-enabled", true);
+                try (FileWriter writer = new FileWriter(settingsJson)) {
+                    writer.write(conf.toString(2));
+                }
+                return;
+            } catch (Throwable t) {
+                Log.w(TAG, "JSONObject parse failed on settings.json, falling back: " + t.getMessage());
+            }
+
+            StringBuilder sb = new StringBuilder();
+            try (BufferedReader reader = new BufferedReader(new FileReader(settingsJson))) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    if (line.contains("\"rpc-whitelist-enabled\": true")) {
+                        line = line.replace("\"rpc-whitelist-enabled\": true", "\"rpc-whitelist-enabled\": false");
+                    }
+                    if (line.contains("\"rpc-host-whitelist-enabled\": true")) {
+                        line = line.replace("\"rpc-host-whitelist-enabled\": true", "\"rpc-host-whitelist-enabled\": false");
+                    }
+                    if (line.contains("\"dht-enabled\": false")) {
+                        line = line.replace("\"dht-enabled\": false", "\"dht-enabled\": true");
+                    }
+                    if (line.contains("\"utp-enabled\": false")) {
+                        line = line.replace("\"utp-enabled\": false", "\"utp-enabled\": true");
+                    }
+                    if (line.contains("\"port-forwarding-enabled\": true")) {
+                        line = line.replace("\"port-forwarding-enabled\": true", "\"port-forwarding-enabled\": false");
+                    }
+                    if (line.contains("\"ratio-limit\":")) {
+                        line = "    \"ratio-limit\": 0.0,";
+                    }
+                    if (line.contains("\"ratio-limit-enabled\": false")) {
+                        line = line.replace("\"ratio-limit-enabled\": false", "\"ratio-limit-enabled\": true");
+                    }
+                    if (line.contains("\"idle-seeding-limit\":")) {
+                        line = "    \"idle-seeding-limit\": 0,";
+                    }
+                    if (line.contains("\"idle-seeding-limit-enabled\": false")) {
+                        line = line.replace("\"idle-seeding-limit-enabled\": false", "\"idle-seeding-limit-enabled\": true");
+                    }
+                    if (line.contains("\"download-dir\":")) {
+                        line = "    \"download-dir\": \"" + torrentsDir + "\",";
+                    }
+                    if (line.contains("\"incomplete-dir\":")) {
+                        line = "    \"incomplete-dir\": \"" + torrentsDir + "\",";
+                    }
+                    if (line.contains("\"incomplete-dir-enabled\": true")) {
+                        line = line.replace("\"incomplete-dir-enabled\": true", "\"incomplete-dir-enabled\": false");
+                    }
+                    for (String pkg : new String[]{"com.fishbowl.app", "com.jellyarr.app"}) {
+                        if (line.contains("/" + pkg + "/files/home/FishbowlMedia/Downloads") || line.contains("/" + pkg + "/Downloads")) {
+                            line = line.replace("/" + pkg + "/files/home/FishbowlMedia/Downloads", torrentsDir)
+                                       .replace("/" + pkg + "/Downloads", torrentsDir);
+                        }
+                    }
+                    sb.append(line).append("\n");
+                }
+            }
+            try (FileWriter writer = new FileWriter(settingsJson)) {
+                writer.write(sb.toString());
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    public static void copyFile(File src, File dst) {
+        try { com.jellyarr.app.util.Files.copy(src, dst); } catch (Throwable ignored) {}
+    }
+
+    public static String readTextFile(File file) {
+        return com.jellyarr.app.util.Files.readText(file);
+    }
+
+    public static void writeTextFile(File file, String content) {
+        com.jellyarr.app.util.Files.writeText(file, content);
+    }
+
+    public ServiceHealthMonitor getHealthMonitor() {
+        return healthMonitor;
+    }
+
+    public boolean isPortOccupied(int port) {
+        return healthMonitor.isPortListening(port, 350);
+    }
+
+    public boolean checkApiReadiness(ManagedService ms) {
+        if (ms == null) return false;
+        return isServiceHealthy(ms);
+    }
+
+    public boolean checkHealth(String healthUrlStr) {
+        return healthMonitor.checkEndpoint(healthUrlStr, null, 2500);
+    }
+
+    public ServiceHealthSnapshot assessServiceHealth(String id) {
+        ManagedService ms = services.get(id);
+        if (ms == null) return null;
+        int port = ms.getManifest().getDefaultPort();
+        String endpoint = ms.getManifest().getHealthCheckPath();
+        if (endpoint == null || endpoint.trim().isEmpty()) {
+            endpoint = "/";
+        }
+        String apiKey = getServiceApiKey(id);
+        String urlStr = "http://127.0.0.1:" + port + endpoint;
+        boolean processAlive = activeProcesses.containsKey(id);
+        return healthMonitor.assessHealth(id, port, urlStr, apiKey, processAlive);
+    }
+
+    public boolean waitUntilServiceReady(String id, long timeoutMs) {
+        long deadline = System.currentTimeMillis() + timeoutMs;
+        ManagedService ms = services.get(id);
+        if (ms == null) return false;
+
+        if (!ms.isRunning() && !ms.isStarting()) {
+            startService(id);
+        }
+
+        while (System.currentTimeMillis() < deadline) {
+            if (ms.isReady()) {
+                return true;
+            }
+            if (ms.getState() == ServiceState.ERROR || ms.getState() == ServiceState.FAILED) {
+                return false;
+            }
+            try {
+                Thread.sleep(400);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return false;
+            }
+        }
+        return ms.isReady();
+    }
+
+    public interface ServiceReadyCallback {
+        void onReady(String url);
+        void onError(String errorReason);
+    }
+
+    public void ensureServiceReadyAndGetUrl(String serviceId, long timeoutMs, ServiceReadyCallback callback) {
+        serviceExecutor.execute(() -> {
+            if ("jellyfin".equalsIgnoreCase(serviceId)) {
+                JellyfinController jc = JellyfinController.getInstance();
+                if (jc.getState() != JellyfinController.State.RUNNING) {
+                    jc.start(appContext);
+                }
+                long deadline = System.currentTimeMillis() + timeoutMs;
+                while (System.currentTimeMillis() < deadline) {
+                    if (jc.getState() == JellyfinController.State.RUNNING && isPortOccupied(8096)) {
+                        String url = "http://127.0.0.1:8096/web/";
+                        mainHandler.post(() -> callback.onReady(url));
+                        return;
+                    }
+                    try {
+                        Thread.sleep(300);
+                    } catch (InterruptedException e) {
+                        break;
+                    }
+                }
+                mainHandler.post(() -> callback.onError("SOCKET_TIMEOUT: Jellyfin port 8096 did not respond within " + (timeoutMs / 1000) + "s"));
+                return;
+            }
+
+            ManagedService ms = services.get(serviceId);
+            if (ms == null) {
+                mainHandler.post(() -> callback.onError("SERVICE_NOT_FOUND: Unknown service ID '" + serviceId + "'"));
+                return;
+            }
+
+            if (!ms.isRunning() && !ms.isStarting()) {
+                startService(serviceId);
+            }
+
+            long effectiveTimeout = Math.max(timeoutMs, 60000L);
+            long deadline = System.currentTimeMillis() + effectiveTimeout;
+            while (System.currentTimeMillis() < deadline) {
+                if (ms.isReady()) {
+                    int port = ms.getManifest().getDefaultPort();
+                    String webPath = ms.getManifest().getWebPath();
+                    if (webPath == null) webPath = "/";
+                    String targetUrl = "http://127.0.0.1:" + port + (webPath.equals("/") ? "" : webPath);
+                    mainHandler.post(() -> callback.onReady(targetUrl));
+                    return;
+                }
+                int defaultPort = ms.getManifest().getDefaultPort();
+                if ((ms.getState() == ServiceState.SOCKET_READY || ms.getState() == ServiceState.UNHEALTHY) && isPortOccupied(defaultPort)) {
+                    if (checkApiReadiness(ms)) {
+                        ms.setState(ServiceState.API_READY);
+                        String webPath = ms.getManifest().getWebPath();
+                        if (webPath == null) webPath = "/";
+                        String targetUrl = "http://127.0.0.1:" + defaultPort + (webPath.equals("/") ? "" : webPath);
+                        mainHandler.post(() -> callback.onReady(targetUrl));
+                        return;
+                    }
+                }
+                if (ms.getState() == ServiceState.ERROR || ms.getState() == ServiceState.FAILED
+                        || ms.getState() == ServiceState.CRASH_LOOP_PROTECTION) {
+                    String err = ms.getLastError() != null ? ms.getLastError() : "PROCESS_START_FAILED";
+                    mainHandler.post(() -> callback.onError(err));
+                    return;
+                }
+                if (ms.getState() == ServiceState.RECOVERING && ms.getCrashCount() >= 2) {
+                    String err = ms.getLastError() != null ? ms.getLastError() : "PROCESS_CRASHED (Retry " + ms.getCrashCount() + "/5)";
+                    mainHandler.post(() -> callback.onError(err));
+                    return;
+                }
+                try {
+                    Thread.sleep(350);
+                } catch (InterruptedException e) {
+                    break;
+                }
+            }
+
+            mainHandler.post(() -> callback.onError("STARTUP_TIMEOUT: " + ms.getDisplayName() + " did not reach API_READY within " + (effectiveTimeout / 1000) + "s"));
+        });
+    }
+
+    public void addListener(ServiceListener l) {
+        listeners.add(l);
+    }
+
+    public void removeListener(ServiceListener l) {
+        listeners.remove(l);
+    }
+
+    private void notifyListeners(String serviceId, ServiceState state) {
+        mainHandler.post(() -> {
+            for (ServiceListener l : listeners) {
+                try {
+                    l.onServiceStateChanged(serviceId, state);
+                } catch (Throwable t) {
+                    Log.e(TAG, "Listener error for " + serviceId, t);
+                }
+            }
+            com.jellyarr.app.widget.JellyarrWidgetProvider.updateAllWidgets(appContext);
+            com.jellyarr.app.widget.JellyarrServicesWidgetProvider.updateAllWidgets(appContext);
+        });
+    }
+
+    // -------------------------------------------------------------------------
+    // START ALL / STOP ALL
+    // -------------------------------------------------------------------------
+
+    /**
+     * Starts all installed services in dependency order:
+     * 1. Jellyfin (via JellyfinController) 2. Transmission 3. TorrServer
+     * 5. Transmission
+     */
+    public void startAllServices() {
+        serviceExecutor.execute(() -> {
+            ensureForegroundServiceActive();
+            String[] startOrder = {"jellyfin", "transmission", "torrserver"};
+            for (String id : startOrder) {
+                ManagedService svc = services.get(id);
+                if (svc != null && svc.isEnabled() && !svc.isBlocked() && svc.isInstalled() && !svc.isRunning()) {
+                    recordServiceActive(id, true);
+                    startService(id);
+                    // Brief pause to allow socket to bind before starting dependents
+                    try { Thread.sleep(2000); } catch (InterruptedException ignored) {}
+                }
+            }
+
+            // Automatically auto-wire the full stack in background once services are up
+            try { Thread.sleep(3000); } catch (InterruptedException ignored) {}
+            autoWireStack(null, null);
+        });
+    }
+
+    /**
+     * Gracefully stops all non-core services. Jellyfin is stopped via JellyfinController.
+     * Transmission is stopped first with clean RPC session-close to flush all .resume files.
+     */
+    public void stopAllServices() {
+        clearPersistedActiveServices();
+        serviceExecutor.execute(() -> {
+            // Stop Transmission first to guarantee clean RPC session-close and resume save
+            ManagedService tr = services.get("transmission");
+            if (tr != null) {
+                stopService("transmission");
+                try { Thread.sleep(500); } catch (InterruptedException ignored) {}
+            }
+            for (ManagedService svc : services.values()) {
+                if (!svc.getManifest().isCore() && !"transmission".equalsIgnoreCase(svc.getId())) {
+                    stopService(svc.getId());
+                }
+            }
+        });
+    }
+
+    /**
+     * Starts ONLY companion media stack services (Transmission, TorrServer).
+     * Strictly does NOT start Jellyfin core server.
+     */
+    public void startCompanionServices() {
+        serviceExecutor.execute(() -> {
+            ensureForegroundServiceActive();
+            String[] startOrder = {"transmission", "torrserver"};
+            for (String id : startOrder) {
+                ManagedService svc = services.get(id);
+                if (svc != null && svc.isEnabled() && !svc.isBlocked() && svc.isInstalled() && !svc.isRunning()) {
+                    recordServiceActive(id, true);
+                    startService(id);
+                    try { Thread.sleep(1500); } catch (InterruptedException ignored) {}
+                }
+            }
+
+            try { Thread.sleep(2500); } catch (InterruptedException ignored) {}
+            autoWireStack(null, null);
+        });
+    }
+
+    /**
+     * Stops ONLY companion media stack services.
+     * Strictly does NOT stop Jellyfin core server.
+     */
+    public void stopCompanionServices() {
+        for (String cid : new String[]{"transmission", "torrserver"}) {
+            recordServiceActive(cid, false);
+        }
+        serviceExecutor.execute(() -> {
+            ManagedService tr = services.get("transmission");
+            if (tr != null) {
+                stopService("transmission");
+                try { Thread.sleep(500); } catch (InterruptedException ignored) {}
+            }
+            for (ManagedService svc : services.values()) {
+                if (!svc.getManifest().isCore() && !"jellyfin".equalsIgnoreCase(svc.getId()) && !"transmission".equalsIgnoreCase(svc.getId())) {
+                    stopService(svc.getId());
+                }
+            }
+        });
+    }
+
+    /**
+     * Selectively restores only the specified services in dependency order after OS kill / resurrection.
+     * Guaranteed to NOT start any services that were not active prior to process termination.
+     */
+    public void restoreSpecificServices(Collection<String> serviceIds) {
+        if (serviceIds == null || serviceIds.isEmpty()) return;
+        serviceExecutor.execute(() -> {
+            ensureForegroundServiceActive();
+            Set<String> targetIds = new HashSet<>();
+            for (String s : serviceIds) {
+                if (s != null) targetIds.add(s.trim().toLowerCase(Locale.ROOT));
+            }
+            Log.i(TAG, "[StackPersistence] Selectively restoring services on OS revival: " + targetIds);
+
+            // 1. If Jellyfin was active prior to kill, restore Jellyfin first
+            if (targetIds.contains("jellyfin")) {
+                Log.i(TAG, "[StackPersistence] Restoring Jellyfin core server");
+                JellyfinController.getInstance().start(appContext);
+                try { Thread.sleep(2000); } catch (InterruptedException ignored) {}
+            }
+
+            // 2. Selectively restore only companion services present in targetIds
+            String[] companionOrder = {"transmission", "torrserver"};
+            for (String id : companionOrder) {
+                if (!targetIds.contains(id)) continue;
+                ManagedService svc = services.get(id);
+                if (svc != null && svc.isEnabled() && !svc.isBlocked() && svc.isInstalled() && !svc.isRunning() && !svc.isStarting()) {
+                    Log.i(TAG, "[StackPersistence] Restoring active companion service: " + svc.getDisplayName());
+                    startService(id);
+                    try { Thread.sleep(1500); } catch (InterruptedException ignored) {}
+                }
+            }
+        });
+    }
+
+    public int getRunningCount() {
+        int count = 0;
+        for (ManagedService s : services.values()) {
+            if (s.isRunning()) count++;
+        }
+        return count;
+    }
+
+    public int getInstalledCount() {
+        int count = 0;
+        for (ManagedService s : services.values()) {
+            if (s.isInstalled()) count++;
+        }
+        return count;
+    }
+
+    // -------------------------------------------------------------------------
+    // AUTO-WIRE ENGINE (18-step sequential, idempotent pipeline)
+    // -------------------------------------------------------------------------
+
+    /**
+     * Auto-wires the full media stack with strict dependency ordering:
+     * 1. Ensure directories exist
+     * 2. Ensure service configurations exist & sanitized
+     * 3. Start required services
+     * 4. Wait until Transmission API_READY
+     * 5. Link folders with Jellyfin and apply the unified account
+     */
+    /**
+     * Wires and links an individual service if running, registering root paths,
+     * discovering and importing existing library media, and connecting download clients/indexers.
+     */
+    public void wireService(String serviceId, AutoWireCallback callback) {
+        serviceExecutor.execute(() -> {
+            StringBuilder log = new StringBuilder();
+            boolean ok = true;
+            try {
+                if ("transmission".equalsIgnoreCase(serviceId)) {
+                    ok = wireTransmission(log);
+                }
+                postCallback(callback, ok, log.toString().trim());
+            } catch (Throwable t) {
+                Log.e(TAG, "[AutoWire] Error wiring " + serviceId, t);
+                postCallback(callback, false, "[FAIL] " + serviceId + " auto-wire error: " + t.getMessage());
+            }
+        });
+    }
+
+
+
+    public boolean wireTransmission(StringBuilder log) {
+        if (!isPortOccupied(9091)) {
+            log.append("[SKIP] Transmission is not running (Port 9091 offline)\n");
+            return false;
+        }
+        MediaStorageManager.getInstance(appContext).setTransmissionSessionLimits(true, 0.0);
+        log.append("[OK] Transmission session configured\n");
+
+        return true;
+    }
+
+
+
+    public interface AutoWireProgress { void onStep(String line); }
+
+    private void wireStep(AutoWireProgress pr, String line) {
+        if (pr == null) return;
+        mainHandler.post(() -> { try { pr.onStep(line); } catch (Throwable ignored) {} });
+    }
+
+    public void autoWireStack(AutoWireCallback callback) {
+        autoWireStack(callback, null);
+    }
+
+    private final java.util.concurrent.atomic.AtomicBoolean autoWireRunning = new java.util.concurrent.atomic.AtomicBoolean(false);
+    private volatile boolean autoWireRerun = false;
+
+    public void autoWireStack(AutoWireCallback callback, AutoWireProgress progress) {
+        // Single flight: starts, stops and the screen all ask for a sync. While one runs, further automatic requests
+        // are folded into one follow-up pass instead of piling up and fighting over the same services.
+        if (!autoWireRunning.compareAndSet(false, true)) {
+            if (callback == null && progress == null) {
+                autoWireRerun = true;
+                return;
+            }
+            // An explicit SYNC STACK while a pass runs: wait for it, then run (on a worker, never the UI thread).
+            try {
+                serviceExecutor.execute(() -> {
+                    long end = System.currentTimeMillis() + 180000L;
+                    while (autoWireRunning.get() && System.currentTimeMillis() < end) {
+                        try { Thread.sleep(500); } catch (InterruptedException ie) { return; }
+                    }
+                    autoWireStack(callback, progress);
+                });
+            } catch (RejectedExecutionException rex) {
+                postCallback(callback, false, "A sync is already running, try again in a moment");
+            }
+            return;
+        }
+        try {
+            serviceExecutor.execute(() -> {
+                try {
+                    runAutoWire(callback, progress);
+                } finally {
+                    autoWireRunning.set(false);
+                    if (autoWireRerun) {
+                        autoWireRerun = false;
+                        scheduleAutoWireDebounced(1500);
+                    }
+                }
+            });
+        } catch (RejectedExecutionException rex) {
+            autoWireRunning.set(false);
+            postCallback(callback, false, "Sync deferred: the service worker is busy");
+        }
+    }
+
+    private void runAutoWire(AutoWireCallback callback, AutoWireProgress progress) {
+        {
+            StringBuilder log = new StringBuilder();
+            try {
+                wireStep(progress, "… Preparing storage folders (movies / series / downloads)");
+                MediaStorageManager sm = MediaStorageManager.getInstance(appContext);
+                sm.initializeOnLaunch(appContext);
+
+                List<String> wiredServices = new java.util.ArrayList<>();
+
+                ManagedService transmission = getService("transmission");
+                if (transmission != null && transmission.isInstalled() && isPortOccupied(9091)) {
+                    ensureServiceConfigSanitized("transmission");
+                    wireStep(progress, "… Syncing Transmission");
+                    wireTransmission(log);
+                    wiredServices.add("Transmission");
+                    wireStep(progress, "✓ Transmission synchronized");
+                }
+
+                // Shared folders: Transmission's download folders and the Jellyfin libraries are the same folders.
+                wireStep(progress, "… Linking folders and Jellyfin (Transmission → Movies / TV → Jellyfin)");
+                StackFolderSync.syncFolders(appContext, log);
+                wireStep(progress, "✓ Folders linked: finished downloads are organized into Movies / TV, read by Jellyfin");
+
+                // Unified account: only services that are not signed in with it yet are touched; a service that
+                // already accepts the account is left alone (no new login, no restart).
+                if (com.jellyarr.app.UnifiedAccount.isConfigured(appContext)) {
+                    if (com.jellyarr.app.UnifiedAccount.hasDue(appContext)) {
+                        wireStep(progress, "… Checking the unified account");
+                        com.jellyarr.app.UnifiedAccount.applyAll(appContext, false, null);
+                    }
+                    int ok = 0;
+                    for (String s : com.jellyarr.app.UnifiedAccount.SERVICES) {
+                        if ("ok".equals(com.jellyarr.app.UnifiedAccount.getStatus(appContext, s))) ok++;
+                    }
+                    wireStep(progress, (ok == com.jellyarr.app.UnifiedAccount.SERVICES.length ? "✓ " : "• ")
+                            + "Unified account signed in on " + ok + " / " + com.jellyarr.app.UnifiedAccount.SERVICES.length + " services");
+                }
+
+                String summaryMsg = !wiredServices.isEmpty()
+                        ? "Stack synchronized (" + android.text.TextUtils.join(", ", wiredServices) + ")"
+                        : "No active companion services running to sync";
+                postCallback(callback, true, summaryMsg);
+            } catch (Throwable t) {
+                Log.e(TAG, "[AutoWire] Error during autoWireStack", t);
+                postCallback(callback, false, "Auto-wire notice: " + t.getMessage());
+            }
+        }
+    }
+
+    private Runnable pendingAutoWireRunnable = null;
+
+    public synchronized void scheduleAutoWireDebounced(long delayMs) {
+        if (pendingAutoWireRunnable != null) {
+            mainHandler.removeCallbacks(pendingAutoWireRunnable);
+        }
+        pendingAutoWireRunnable = () -> {
+            pendingAutoWireRunnable = null;
+            autoWireStack(null, null);
+        };
+        mainHandler.postDelayed(pendingAutoWireRunnable, delayMs);
+    }
+
+    public void scheduleAutoWireDebounced() {
+        scheduleAutoWireDebounced(2000);
+    }
+
+
+    public interface AutoWireCallback {
+        void onResult(boolean success, String statusMessage);
+    }
+
+    private void postCallback(AutoWireCallback cb, boolean success, String msg) {
+        if (cb == null) return;
+        mainHandler.post(() -> cb.onResult(success, msg));
+    }
+
+
+    public String getServiceApiKey(String serviceId) {
+        if (serviceId == null) return null;
+        File home = TermuxConstants.TERMUX_HOME_DIR;
+        String id = serviceId.toLowerCase(Locale.ROOT);
+        return null;
+    }
+
+
+
+
+
+
+    private static File findExecutableOrDll(File dir, String id) {
+        if (dir == null || !dir.exists() || !dir.isDirectory()) return null;
+        String cap = id.substring(0, 1).toUpperCase(Locale.ROOT) + id.substring(1);
+        File[] files = dir.listFiles();
+        if (files == null) return null;
+        for (File f : files) {
+            if (f.isFile()) {
+                String name = f.getName();
+                if (name.equalsIgnoreCase(cap + ".dll") || name.equalsIgnoreCase(id + ".dll") || name.equalsIgnoreCase(id)) {
+                    return f;
+                }
+            } else if (f.isDirectory() && !f.getName().startsWith(".")) {
+                File found = findExecutableOrDll(f, id);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * 3.2.0 removed the Cloudflare Tunnel. On phones that had it: stop cloudflared, delete its binary, config and
+     * saved token, and forget the public address, so nothing of it keeps running or stays on disk.
+     */
+    private void removeLegacyTunnel() {
+        try {
+            android.content.SharedPreferences done = appContext.getSharedPreferences("jellyarr_migrations", Context.MODE_PRIVATE);
+            if (done.getBoolean("tunnel_removed", false)) return;
+            recordServiceActive("cloudflared", false);
+            File bin = new File(TermuxConstants.TERMUX_PREFIX_DIR, "bin/cloudflared");
+            File cfg = new File(TermuxConstants.TERMUX_HOME_DIR, ".config/cloudflared");
+            if (bin.exists() || cfg.exists()) killProcessByPattern("cloudflared");
+            if (bin.exists() && !bin.delete()) Log.w(TAG, "could not delete " + bin);
+            deleteTree(cfg);
+            appContext.getSharedPreferences("cloudflare_tunnel", Context.MODE_PRIVATE).edit().clear().apply();
+            appContext.getSharedPreferences("stremio_bridge", Context.MODE_PRIVATE).edit()
+                    .remove("public_url").remove("stream_links").apply();
+            done.edit().putBoolean("tunnel_removed", true).apply();
+        } catch (Throwable t) {
+            Log.w(TAG, "tunnel cleanup: " + t.getMessage());
+        }
+    }
+
+    private static void deleteTree(File f) {
+        if (f == null || !f.exists()) return;
+        File[] kids = f.isDirectory() ? f.listFiles() : null;
+        if (kids != null) for (File k : kids) deleteTree(k);
+        f.delete();
+    }
+}

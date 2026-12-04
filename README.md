@@ -1,41 +1,35 @@
-# Aurel-Server
+# Aurel Server
 
-Aurel-Server is a standalone, Kotlin-first Android server runtime with a versioned management API. It is the only active Aurel product in scope; the separate Aurel client application has been discontinued.
+A home media server you carry in your pocket. Install one APK on an Android phone or TV box (ARM64) and it runs
+**Jellyfin** and **Transmission** natively, without root, containers or a cloud account.
 
-## Product boundaries
-- Run the server API as an Android foreground service.
-- Manage media requests and local-first HTTP downloads.
-- Discover metadata and stream candidates from compatible Stremio add-ons; only verified direct HTTP(S) streams may enter the download queue.
-- Connect to an independently installed Jellyfin server through its HTTP API.
+## First launch
+The setup wizard is required. It installs Jellyfin and Transmission, starts them, links their folders, and applies
+one username and password to both. Keep the phone on Wi-Fi and charging; the download is large.
 
-Jellyfin remains responsible for media scanning/indexing, playback, streaming, users and transcoding. Aurel-Server does not embed or reimplement Jellyfin. Arr services and integrations (Sonarr, Radarr, Lidarr, Readarr, Prowlarr and related orchestration) are out of scope.
+## What it does
+- **Jellyfin** (port 8096): your library, playback and transcoding on every device.
+- **Transmission** (port 9091): the torrent downloader, with a native screen in the app.
+- **Finished downloads → library.** Video files in `Downloads/movies`, `Downloads/series` and `Downloads/torrents`
+  are identified from their names, copied into `Movies/` and `TV/`, and Jellyfin is asked to rescan.
+  Run it by hand from the Media tab with **ORGANIZE FILES** (preview, move/copy, undo).
+- **Stremio addon** (port 7070): your Jellyfin library, catalogs and subtitles for Stremio and Nuvio.
+- **Storage:** library folders per drive, move a library to another folder or drive, backups.
+- Arabic and English UI.
 
-## Current implementation
-- Kotlin Android application and foreground server service.
-- Ktor CIO HTTP server on port 8787.
-- Public `GET /api/v1/health` health probe.
-- Bearer-token-protected `GET /api/v1/status`.
-- Bearer-token-protected media request endpoints:
-  - `GET /api/v1/media/requests`
-  - `POST /api/v1/media/requests` with JSON `{"title":"Arrival","type":"movie"}` (type: `movie` or `series`).
-- Media requests persisted locally in a schema-versioned JSON file using Android `AtomicFile`.
-
-The durable Download Engine, API wiring for Jellyfin/Stremio, and Library Organizer are subsequent stages. Connector packages are kept isolated from core routes until their integration contracts are agreed.
+Sonarr, Radarr, Prowlarr and FlareSolverr are not part of this app.
 
 ## Build
-Requires JDK 17 and Android SDK 35.
+JDK 17+ and Android SDK 36 with NDK 29.0.14206865.
 
 ```sh
-./gradlew testDebugUnitTest
-./gradlew assembleDebug
+./gradlew :app:testDebugUnitTest
+./gradlew :app:assembleDebug
 ```
 
-## API
-Base URL: `http://<device-lan-ip>:8787/api/v1`
+The Jellyfin runtime bundle (`assets/jellyfin-bootstrap.tar.xz.part_*`) is fetched by CI from the public Jellyarr
+repository; see `.github/workflows/apk.yml`.
 
-- `GET /health` (public)
-- `GET /status` (Authorization: Bearer token)
-- `GET /media/requests` (Authorization: Bearer token)
-- `POST /media/requests` (Authorization: Bearer token)
-
-The current alpha uses HTTP. Use only on a trusted LAN until TLS or a secure reverse proxy is configured. Keep the bearer token private.
+## Releases
+Every push to a `ccr-*`, `claude/**` or `feature/**` branch publishes a beta pre-release with the APK and its
+SHA-256. Builds are debug-signed and for sideload testing.
