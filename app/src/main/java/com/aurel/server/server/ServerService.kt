@@ -6,6 +6,8 @@ import android.app.Service
 import android.content.Intent
 import android.os.Build
 import android.os.IBinder
+import android.os.Handler
+import android.os.Looper
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import com.aurel.server.R
@@ -24,7 +26,11 @@ class ServerService : Service() {
             .setSmallIcon(android.R.drawable.stat_notify_sync)
             .setOngoing(true).build())
         val stoppingApi = intent?.action == ACTION_STOP_API
-        if (downloads == null) downloads = DownloadEngine(filesDir)
+        if (downloads == null) downloads = DownloadEngine(filesDir) {
+            Handler(Looper.getMainLooper()).post {
+                if (api == null && downloads?.hasPendingWork() != true) stopSelf()
+            }
+        }
         if (!stoppingApi && api == null) {
             runCatching {
                 val settings = ServerSettings(this)
