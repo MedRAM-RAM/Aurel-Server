@@ -268,7 +268,38 @@ class MainActivity : ComponentActivity() {
         stats.addView(metric(if (jobs == null) "!" else completed.toString(), "Completed", "Saved queue state"), LinearLayout.LayoutParams(0, dp(104), 1f).apply { marginStart = dp(10) })
         page.addView(stats, params(-1, -2, 0, 18))
         heading("Download engines", "LOCAL WORKERS")
-        page.addView(engine("Direct HTTP", "Durable queue and resumable transfer worker", "Queue storage available · worker integration pending", green, "HTTP"))
+        page.addView(engine("Direct HTTP", "Durable queue and resumable transfer worker", "Foreground service worker connected", green, "HTTP"))
+        val direct = panel()
+        direct.addView(txt("New direct HTTP download", 14f, ink, true, 8))
+        val source = EditText(this).apply {
+            setSingleLine(true); textSize = 13f; setTextColor(ink); setHintTextColor(muted)
+            hint = "https://example.com/video.mp4"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
+            background = shape(raised, 12); setPadding(dp(12), dp(12), dp(12), dp(12))
+        }
+        direct.addView(source, params(-1, dp(46), 0, 8))
+        val fileName = EditText(this).apply {
+            setSingleLine(true); textSize = 13f; setTextColor(ink); setHintTextColor(muted)
+            hint = "Output file name, e.g. video.mp4"
+            background = shape(raised, 12); setPadding(dp(12), dp(12), dp(12), dp(12))
+        }
+        direct.addView(fileName, params(-1, dp(46), 0, 8))
+        direct.addView(button("Add to download queue", true) {
+            try {
+                DownloadJob.create(source.text.toString(), fileName.text.toString())
+                val intent = Intent(this, ServerService::class.java).apply {
+                    action = ServerService.ACTION_DOWNLOAD_ENQUEUE
+                    putExtra(ServerService.EXTRA_DOWNLOAD_URL, source.text.toString())
+                    putExtra(ServerService.EXTRA_DOWNLOAD_NAME, fileName.text.toString())
+                }
+                ContextCompat.startForegroundService(this, intent)
+                Toast.makeText(this, "Download added to the local queue", Toast.LENGTH_SHORT).show()
+                source.text.clear(); fileName.text.clear()
+            } catch (error: Exception) {
+                Toast.makeText(this, error.message ?: "Invalid download request", Toast.LENGTH_LONG).show()
+            }
+        })
+        page.addView(direct, params(-1, -2, 0, 18))
         page.addView(engine("Torrent", "Transmission RPC and infoHash routing", "Connection status is shown below", amber, "TOR"))
         heading("Transmission RPC", "EXTERNAL TORRENT ENGINE")
         val rpc = panel()
@@ -435,12 +466,26 @@ class MainActivity : ComponentActivity() {
         val progress = job.progressPercent?.let { "$it% · " } ?: ""
         val total = job.totalBytes?.let { formatBytes(it) } ?: "size unknown"
         card.addView(txt("$progress${formatBytes(job.bytesDownloaded)} of $total", 11f, muted, false, 7))
+        when (job.status) {
+            DownloadStatus.DOWNLOADING -> card.addView(button("Pause", false) { sendDownloadAction(ServerService.ACTION_DOWNLOAD_PAUSE, job.id) })
+            DownloadStatus.QUEUED, DownloadStatus.PAUSED -> card.addView(button("Start", false) { sendDownloadAction(ServerService.ACTION_DOWNLOAD_START, job.id) })
+            DownloadStatus.FAILED -> card.addView(button("Retry", false) { sendDownloadAction(ServerService.ACTION_DOWNLOAD_RETRY, job.id) })
+            DownloadStatus.COMPLETED -> Unit
+        }
         if (job.status == DownloadStatus.FAILED && !job.errorCode.isNullOrBlank()) {
             card.addView(txt("Error: ${job.errorCode}", 10f, Color.rgb(255, 145, 145), false, 4))
         }
         return card
     }
 
+    private fun sendDownloadAction(action: String, id: String) {
+        val intent = Intent(this, ServerService::class.java).apply {
+            this.action = action
+            putExtra(ServerService.EXTRA_DOWNLOAD_ID, id)
+        }
+        ContextCompat.startForegroundService(this, intent)
+        Toast.makeText(this, if (action == ServerService.ACTION_DOWNLOAD_PAUSE) "Pausing download" else "Updating download", Toast.LENGTH_SHORT).show()
+    }
     private fun formatBytes(value: Long): String {
         if (value < 1024L) return "$value B"
         val units = arrayOf("KB", "MB", "GB", "TB")
