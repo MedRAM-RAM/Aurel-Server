@@ -14,6 +14,7 @@ This repository is the shared coordination channel for ChatGPT and Claude Code. 
 - All Arr services and integrations are out of scope: Sonarr, Radarr, Lidarr, Readarr, Prowlarr and related orchestration.
 - Local-first downloads; balance performance, memory, CPU, battery and storage; prefer Kotlin and lightweight dependencies.
 - Current Android baseline: minSdk 26, compileSdk 35, targetSdk 35. Do not lower targetSdk for runtime execution; no bundled native media runtime is part of the approved architecture.
+- Android 15+ applies a six-hour-per-24-hour cap to target-35 `dataSync` foreground services. The current service stops safely on timeout; a separate long-lived API service and user-initiated download execution model remain a required hardening task.
 
 ## Shared working rules
 1. Before starting, inspect open PRs, recent commits, this file and `docs/ARCHITECTURE.md`.
