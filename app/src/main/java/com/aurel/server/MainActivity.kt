@@ -175,12 +175,12 @@ class MainActivity : ComponentActivity() {
         page.addView(hero, params(-1, -2, 0, 18))
 
         val stats = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        stats.addView(metric("02", "Managed services", "Jellyfin + Transmission"), LinearLayout.LayoutParams(0, dp(112), 1f))
+        stats.addView(metric("02", "Media components", "Jellyfin + Transmission"), LinearLayout.LayoutParams(0, dp(112), 1f))
         stats.addView(metric("—", "Active downloads", "Queue UI integration pending"), LinearLayout.LayoutParams(0, dp(112), 1f).apply { marginStart = dp(10) })
         page.addView(stats, params(-1, -2, 0, 18))
 
-        heading("Services", "MANAGED RUNTIMES")
-        page.addView(service("Jellyfin", "Media library, playback and streaming", "8096", "Runtime integration in progress", "JF"))
+        heading("Services", "CONNECTED COMPONENTS")
+        page.addView(service("Jellyfin", "External media server · HTTP API", "8096", "External connection integration in progress", "JF"))
         page.addView(service("Transmission", "Torrent transfers and RPC control", "9091", "Runtime integration in progress", "TR"), params(-1, -2, 0, 10))
 
         heading("System", "DEVICE SNAPSHOT")
@@ -226,8 +226,8 @@ class MainActivity : ComponentActivity() {
         val hero = panel()
         hero.addView(txt("JELLYFIN", 10f, cyan, true, 8))
         hero.addView(txt("Your personal media space.", 21f, ink, true, 6))
-        hero.addView(txt("Jellyfin owns playback, transcoding, users and library scanning. Aurel manages its runtime and connects the download-to-library workflow.", 12f, muted, false, 14))
-        hero.addView(statusLine("Managed Jellyfin runtime", "INTEGRATION IN PROGRESS", amber))
+        hero.addView(txt("Jellyfin owns playback, transcoding, users and library scanning. It remains an external media server; Aurel connects through its HTTP API and does not install or launch Jellyfin.", 12f, muted, false, 14))
+        hero.addView(statusLine("External Jellyfin connection", "INTEGRATION IN PROGRESS", amber))
         page.addView(hero, params(-1, -2, 0, 18))
         heading("Organizer", "LIBRARY PIPELINE")
         val organizer = panel()
@@ -307,7 +307,7 @@ class MainActivity : ComponentActivity() {
         card.addView(infoRow("Local port", port))
         card.addView(txt(state, 11f, amber, true, 12))
         card.addView(button("Runtime setup", false) {
-            Toast.makeText(this, "$name runtime is part of the managed-services milestone.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "$name integration is not connected yet.", Toast.LENGTH_LONG).show()
         })
         return card
     }
