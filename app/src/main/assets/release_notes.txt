@@ -1,2 +1,0 @@
-What's new in 1.0.4
-- Fixed: Aurel Server could still collide with the old Jellyarr app. Its shared user id and its file provider address were still "com.jellyarr.app", so the two could not be installed side by side. Both now use "com.aurel.server", the same as the app id. If you installed an earlier Aurel Server build (1.0.0 to 1.0.3), uninstall it first; Android does not allow updating over a changed shared user id.

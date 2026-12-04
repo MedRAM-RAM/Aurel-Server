@@ -1,131 +1,43 @@
-name: Build APK (Aurel Server)
+name: Aurel Server CI
 
 on:
   push:
-    branches: [ 'feature/**', 'ccr-*', 'claude/**' ]
+    branches: ["rewrite/**", "feature/**", "fix/**", "main", "master"]
+  pull_request:
   workflow_dispatch:
-    inputs:
-      channel:
-        description: 'Release channel (beta = pre-release, stable = full release)'
-        required: false
-        default: 'beta'
-        type: choice
-        options: [beta, stable]
 
 permissions:
-  contents: write
-
-concurrency:
-  group: apk-${{ github.ref }}
-  cancel-in-progress: true
+  contents: read
 
 jobs:
-  apk:
-    name: Debug APK (arm64-v8a)
+  android:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 35
     env:
-      JELLYARR_VERSION_CODE: ${{ vars.JELLYARR_VERSION_CODE || vars.FISHBOWL_VERSION_CODE || '100040' }}
-      JELLYARR_VERSION_NAME: ${{ vars.JELLYARR_VERSION_NAME || vars.FISHBOWL_VERSION_NAME || '1.0.4' }}
-
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Set up JDK 21
-        uses: actions/setup-java@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
         with:
-          java-version: '21'
-          distribution: 'temurin'
-
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v5
-        with:
-          cache-read-only: false
-
-      - name: Install Android SDK components
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Install Android SDK packages
+        shell: bash
         run: |
-          SDKM="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
-          yes | "$SDKM" --licenses > /dev/null || true
-          "$SDKM" "platforms;android-36" "build-tools;36.0.0" "ndk;29.0.14206865"
-
-      - name: Fetch libMonoPosixHelper.so (Servarr fix)
-        run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq patchelf
-          BASE=https://packages.termux.dev/apt/termux-main/pool/main/m/mono
-          DEB=$(curl -fsSL "$BASE/" | grep -oE 'mono_[0-9][^"<> ]*_aarch64\.deb' | sort -uV | tail -n 1)
-          echo "Using $DEB"
-          mkdir -p "$RUNNER_TEMP/mono" && cd "$RUNNER_TEMP/mono"
-          curl -fsSL -o mono.deb "$BASE/$DEB"
-          dpkg-deb -x mono.deb x
-          mkdir -p "$GITHUB_WORKSPACE/app/src/main/assets"
-          SO="$GITHUB_WORKSPACE/app/src/main/assets/libMonoPosixHelper.so"
-          cp x/data/data/com.termux/files/usr/lib/libMonoPosixHelper.so "$SO"
-          patchelf --remove-needed libgssapi_krb5.so.2 --remove-rpath "$SO"
-          readelf -d "$SO" | grep -E 'NEEDED|RPATH|RUNPATH' || true
-          sha256sum "$SO"
-
-
-      - name: Fetch the Jellyfin runtime bundle (kept in the public Jellyarr repository)
-        run: |
-          set -euo pipefail
-          for p in aa ab ac; do
-            curl -fsSL --retry 3 -o "app/src/main/assets/jellyfin-bootstrap.tar.xz.part_$p" \
-              "https://raw.githubusercontent.com/MedRAM-RAM/Jellyarr/main/app/src/main/assets/jellyfin-bootstrap.tar.xz.part_$p"
-          done
-          ls -l app/src/main/assets
-
-      - name: Download Termux bootstraps
-        run: |
-          chmod +x gradlew
-          ./gradlew downloadBootstraps
-
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
+          test -x "$SDKMANAGER"
+          set +o pipefail
+          yes | "$SDKMANAGER" --licenses >/dev/null
+          set -o pipefail
+          "$SDKMANAGER" --install "platforms;android-35" "build-tools;35.0.0"
+      - name: Unit tests
+        run: ./gradlew --no-daemon testDebugUnitTest
       - name: Build debug APK
         run: ./gradlew --no-daemon assembleDebug
-
-      - name: Verify APK (signature, version, helper library)
-        run: |
-          APK=$(ls -1 app/build/outputs/apk/debug/*.apk | head -n 1)
-          BT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools/36.0.0"
-          echo "APK: $APK"
-          "$BT/apksigner" verify --print-certs "$APK" | grep -E 'Verifies|SHA-256'
-          "$BT/aapt2" dump badging "$APK" | grep -E '^package|native-code'
-          unzip -l "$APK" | grep libMonoPosixHelper
-          sha256sum "$APK"
-          {
-            echo "### APK"
-            echo "\`$(basename "$APK")\`"
-            echo
-            echo "sha256: \`$(sha256sum "$APK" | cut -d' ' -f1)\`"
-            echo
-            echo "cert: \`$("$BT/apksigner" verify --print-certs "$APK" | grep 'SHA-256' | head -n 1)\`"
-          } >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
           name: aurel-server-debug-apk
           path: app/build/outputs/apk/debug/*.apk
           retention-days: 14
-
-      - name: Publish APK as a GitHub pre-release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          APK=$(ls -1 app/build/outputs/apk/debug/*.apk | head -n 1)
-          TAG="build-${GITHUB_RUN_NUMBER}-${JELLYARR_VERSION_NAME}"
-          SHA=$(sha256sum "$APK" | cut -d' ' -f1)
-          echo "${SHA}  $(basename "$APK")" > "${APK}.sha256"
-          {
-            cat app/src/main/assets/release_notes.txt
-            echo
-            echo "versionCode: ${JELLYARR_VERSION_CODE}"
-            echo "sha256: ${SHA}"
-          } > /tmp/release_body.md
-          FLAGS="--prerelease"
-          if [ "${{ inputs.channel }}" = "stable" ]; then FLAGS="--latest"; fi
-          gh release create "$TAG" "$APK" "${APK}.sha256" \
-            --target "$GITHUB_SHA" \
-            $FLAGS \
-            --title "Aurel Server ${JELLYARR_VERSION_NAME} (build ${GITHUB_RUN_NUMBER})" \
-            --notes-file /tmp/release_body.md
