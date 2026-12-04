@@ -23,14 +23,23 @@ class ServerService : Service() {
             .setContentText("Server runtime is active")
             .setSmallIcon(android.R.drawable.stat_notify_sync)
             .setOngoing(true).build())
-        if (api == null) {
+        val stoppingApi = intent?.action == ACTION_STOP_API
+        if (downloads == null) downloads = DownloadEngine(filesDir)
+        if (!stoppingApi && api == null) {
             runCatching {
                 val settings = ServerSettings(this)
                 ApiServer(settings.port, settings.token, AtomicMediaRequestStore(filesDir)).also { it.start() }
             }.onSuccess { api = it }
                 .onFailure { error -> Toast.makeText(this, "Control API could not start: " + (error.message ?: "unknown error"), Toast.LENGTH_LONG).show() }
         }
-        if (downloads == null) downloads = DownloadEngine(filesDir)
+        if (stoppingApi) {
+            api?.stop()
+            api = null
+            if (downloads?.hasPendingWork() != true) {
+                stopSelf(startId)
+                return START_NOT_STICKY
+            }
+        }
         val engine = downloads
         when (intent?.action) {
             ACTION_DOWNLOAD_ENQUEUE -> {
@@ -57,6 +66,7 @@ class ServerService : Service() {
     }
 
     companion object {
+        const val ACTION_STOP_API = "com.aurel.server.action.STOP_API"
         const val ACTION_DOWNLOAD_ENQUEUE = "com.aurel.server.action.DOWNLOAD_ENQUEUE"
         const val ACTION_DOWNLOAD_START = "com.aurel.server.action.DOWNLOAD_START"
         const val ACTION_DOWNLOAD_PAUSE = "com.aurel.server.action.DOWNLOAD_PAUSE"
