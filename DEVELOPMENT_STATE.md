@@ -6,7 +6,7 @@ Development mode: autonomous, incremental, test-first where practical
 
 ## Fixed product decisions
 - Aurel-Server is the self-hosted Android media server.
-- The separate Aurel app is the server-management client; do not revive the retired Arr-based client architecture.
+- The separate Aurel client app has been retired; Aurel Server is the sole active product. Do not restore the client app or the retired Arr-based architecture.
 - Local-first downloads; balanced performance and feature depth.
 - Kotlin-first implementation and lightweight dependencies.
 - Jellyfin is the media server integration. Transmission is the downloader.
@@ -39,6 +39,7 @@ Development mode: autonomous, incremental, test-first where practical
 - [ ] Audit setup wizard and service lifecycle against the current server-first architecture.
 - [ ] Audit Transmission, Jellyfin, Stremio addon and Gateway reliability.
 - [ ] Improve test coverage for critical service lifecycle and storage flows.
+- [ ] Run the new torrent-input parser JVM tests in CI and fix any failures.
 - [ ] Validate full APK build and installation on a real ARM64 Android device.
 
 ## Session log
@@ -55,3 +56,6 @@ Development mode: autonomous, incremental, test-first where practical
 - Removed APK builds on every feature-branch push; the scheduled version bump dispatches the established APK workflow about every 30 minutes.
 - Runtime activation is pending the repository secret OPENAI_API_KEY. No API key was available to configure from this session.
 - Next task: review the current dashboard implementation and identify the highest-impact incomplete screen/interaction.
+
+### 2026-12-04 — Architecture decision correction
+- Corrected the persistent state file: the separate Aurel client app is retired; Aurel Server is the only active product. This aligns the handoff with the user's confirmed server-only direction.
