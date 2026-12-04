@@ -42,8 +42,9 @@ Development mode: autonomous, incremental, test-first where practical
 
 ## Session log
 ### 2026-12-04 — Automation bootstrap
-- Prepared autonomous development workflow configuration in a separate setup branch.
-- Updated the active branch APK workflow to read versionCode/versionName from app/build.gradle.
-- Removed automatic APK builds on every feature-branch push; scheduled versioned builds dispatch the APK workflow instead.
-- Runtime validation is pending until OPENAI_API_KEY is added to GitHub Actions secrets and the automation setup is merged into the default branch.
+- Added and merged autonomous workflow configuration via Aurel-Server PR #17; scheduled workflow is now on the default branch.
+- Configured Codex cycles every 15 minutes against this active feature branch, with persistent state and guarded workspace-only edits.
+- Updated this branch APK workflow to read versionCode/versionName from app/build.gradle and avoid cancelling an in-progress release build.
+- Removed APK builds on every feature-branch push; the scheduled version bump dispatches the established APK workflow about every 30 minutes.
+- Runtime activation is pending the repository secret OPENAI_API_KEY. No API key was available to configure from this session.
 - Next task: review the current dashboard implementation and identify the highest-impact incomplete screen/interaction.
