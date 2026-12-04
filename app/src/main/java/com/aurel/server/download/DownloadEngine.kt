@@ -79,7 +79,8 @@ class DownloadEngine(
                     if (bytes - lastPersistedBytes >= 1024L * 1024L || now - lastPersistedAt >= 750L) {
                         val latest = store.get(id)
                         if (latest?.status == DownloadStatus.DOWNLOADING) {
-                            running = DownloadTransitions.updateProgress(latest, bytes, total, now)
+                            // A server may ignore Range and force a clean restart; accept the worker's lower authoritative count.
+                            running = latest.copy(bytesDownloaded = bytes, totalBytes = total, updatedAtEpochMs = now)
                             store.update(running)
                             lastPersistedBytes = bytes
                             lastPersistedAt = now
