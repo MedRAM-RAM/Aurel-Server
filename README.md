@@ -77,10 +77,12 @@ The published baseline contains the Android/Kotlin application, foreground `Serv
 ### Dashboard status
 
 - Native Home, Downloads, Library and Settings destinations.
-- Start/stop controls for the Aurel control API.
-- Device storage and LAN address snapshot.
-- API port and bearer-token reveal/copy controls.
-- Explicit integration states for services and queue data not yet wired to live backend state.
+- Home probes the local `/api/v1/health` endpoint off the UI thread and refreshes reachability while visible; start/stop state is based on the actual HTTP response.
+- Downloads reads the persisted app-private queue and shows saved status, byte totals and progress where available. This is not proof that a transfer worker is running.
+- Library accepts an external Jellyfin URL and API key, validates the server and retrieves its virtual libraries.
+- Jellyfin API keys are encrypted with AES-256-GCM using a key held by Android Keystore; only the server URL is stored as ordinary app-private preference data.
+- Device storage and LAN address snapshot; API port and bearer-token reveal/copy controls.
+- Transmission execution, direct HTTP enqueue/worker controls and library organizer remain clearly marked until connected to their live backend.
 
 ### Backend milestones
 
@@ -92,7 +94,7 @@ The published baseline contains the Android/Kotlin application, foreground `Serv
 | Direct HTTP durable queue and recovery | Requires branch-level test/build verification |
 | Stremio discovery and stream classification | Connector foundation; end-to-end routing pending |
 | Transmission RPC and torrent execution | Integration and Android-device validation pending |
-| External Jellyfin HTTP API | Connector/workflow integration pending |
+| External Jellyfin HTTP API | URL/API-key setup, encrypted credential storage, connection validation and virtual-library listing implemented; physical-server validation pending |
 | Library Organizer | Safe import and refresh workflow pending |
 | Live dashboard binding to backend state | Pending |
 | Arabic/English localization and accessibility pass | Pending |
@@ -186,7 +188,7 @@ The debug APK is intended for sideload testing. It is not a Play Store release a
 1. **Dashboard foundation** — complete the visual system, responsive layouts, empty/error/loading states and accessibility.
 2. **Download engine** — durable direct HTTP queue, Transmission RPC routing, progress, cancellation and crash recovery.
 3. **Stremio integration** — discovery, metadata and strict stream classification before download routing.
-4. **External Jellyfin integration** — endpoint configuration, authentication, library lookup and refresh through HTTP API.
+4. **External Jellyfin integration** — implement library refresh controls and verify against a real Jellyfin server; credentials are stored encrypted.
 5. **Library Organizer** — safe import, collision handling, completion journal and Jellyfin refresh.
 6. **Product hardening** — Arabic/English localization, security review, profiling and a real-device Android/OEM validation matrix.
 
