@@ -51,7 +51,7 @@ The current Aurel client is Rust/Dioxus; any Kotlin migration is gradual and sep
 | Kotlin server foundation | ChatGPT | Ktor runtime, foreground service, API base | In progress (PR #2) |
 | CI and API auth tests | ChatGPT | Workflow and API test coverage | In progress (PR #3) |
 | Media Manager + persistence contract | ChatGPT | Domain models, request lifecycle, lightweight versioned persistence; own `media/` and `storage/` packages | Planned |
-| Jellyfin connector | Claude Code | Own `jellyfin/` package only; HTTP API client, connection validation, library discovery/refresh; do not edit core API or storage packages without coordination | Planned |
+| Jellyfin connector | Claude Code | Own `jellyfin/` package only; HTTP API client, connection validation, library discovery/refresh; do not edit core API or storage packages without coordination | In progress: connector + unit tests written on branch `ccr-8c36d4ba-1htkj3` (based on rewrite branch); CI verification pending. Not yet exposed through the Aurel API (needs the Media Manager/API contract from ChatGPT). Only `app/build.gradle` touched: `testImplementation org.json:json` for JVM tests |
 | Local-first Download Engine | ChatGPT | Queue, progress, retries, pause/resume, recovery; local storage first | Planned |
 | Stremio Add-on Engine | Claude Code | Own `stremio/` package; manifests/catalog/meta/stream resources; do not implement indexers or copy Jellyfin functionality | Planned |
 | Library Organizer | ChatGPT | Safe path validation, planning, atomic import and recovery | Planned |

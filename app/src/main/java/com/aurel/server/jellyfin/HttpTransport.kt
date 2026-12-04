@@ -1,0 +1,39 @@
+package com.aurel.server.jellyfin
+
+import java.net.HttpURLConnection
+import java.net.URL
+
+data class HttpReply(val status: Int, val body: String)
+
+/** Minimal seam so the connector can be tested without a network. */
+interface HttpTransport {
+    /** Throws java.io.IOException when the server cannot be reached. */
+    fun request(method: String, url: String, headers: Map<String, String>): HttpReply
+}
+
+/** Dependency-free transport on HttpURLConnection (no extra libraries, low memory). */
+class UrlConnectionTransport(
+    private val connectTimeoutMs: Int = 5_000,
+    private val readTimeoutMs: Int = 15_000,
+) : HttpTransport {
+    override fun request(method: String, url: String, headers: Map<String, String>): HttpReply {
+        val conn = URL(url).openConnection() as HttpURLConnection
+        try {
+            conn.requestMethod = method
+            conn.connectTimeout = connectTimeoutMs
+            conn.readTimeout = readTimeoutMs
+            conn.instanceFollowRedirects = false
+            headers.forEach { (k, v) -> conn.setRequestProperty(k, v) }
+            if (method == "POST") {
+                conn.doOutput = true
+                conn.setFixedLengthStreamingMode(0)
+            }
+            val status = conn.responseCode
+            val stream = if (status in 200..299) conn.inputStream else conn.errorStream
+            val body = stream?.use { it.readBytes().toString(Charsets.UTF_8) }.orEmpty()
+            return HttpReply(status, body)
+        } finally {
+            conn.disconnect()
+        }
+    }
+}
