@@ -96,8 +96,8 @@ The published baseline contains the Android/Kotlin application, foreground `Serv
 | Stremio discovery and stream classification | Connector foundation; end-to-end routing pending |
 | Transmission RPC | Session negotiation, authenticated connection, live torrent listing and start/stop implemented; real-server/device validation and torrent enqueue routing pending |
 | External Jellyfin HTTP API | URL/API-key setup, encrypted credential storage, connection validation and virtual-library listing implemented; physical-server validation pending |
-| Library Organizer | Safe import and refresh workflow pending |
-| Live dashboard binding to backend state | Pending |
+| Library Organizer | Safe import workflow pending; external Jellyfin library-scan API is available |
+| Live dashboard binding to backend state | Aurel API health and Transmission RPC/torrent controls connected; remaining backend bindings pending |
 | Arabic/English localization and accessibility pass | Pending |
 
 The exact state can change as commits land. Use CI results and tests from the current commit rather than treating this table as a release certification.
