@@ -10,6 +10,8 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
@@ -57,6 +59,13 @@ class MainActivity : ComponentActivity() {
     private var serverRequested = false
     private var apiReachable: Boolean? = null
     private var apiCheckInFlight = false
+    private val statusRefreshHandler = Handler(Looper.getMainLooper())
+    private val statusRefreshRunnable = object : Runnable {
+        override fun run() {
+            refreshApiStatus()
+            statusRefreshHandler.postDelayed(this, 5_000L)
+        }
+    }
     private var revealToken = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -100,7 +109,14 @@ class MainActivity : ComponentActivity() {
         if (::page.isInitialized) {
             render()
             refreshApiStatus()
+            statusRefreshHandler.removeCallbacks(statusRefreshRunnable)
+            statusRefreshHandler.postDelayed(statusRefreshRunnable, 5_000L)
         }
+    }
+
+    override fun onPause() {
+        statusRefreshHandler.removeCallbacks(statusRefreshRunnable)
+        super.onPause()
     }
 
     private fun topBar(): View {
