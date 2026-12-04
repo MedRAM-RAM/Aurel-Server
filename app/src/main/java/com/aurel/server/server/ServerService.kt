@@ -9,9 +9,11 @@ import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import com.aurel.server.R
 import com.aurel.server.storage.AtomicMediaRequestStore
+import com.aurel.server.download.DownloadEngine
 
 class ServerService : Service() {
     private var api: ApiServer? = null
+    private var downloads: DownloadEngine? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         createChannel()
@@ -24,15 +26,39 @@ class ServerService : Service() {
             val settings = ServerSettings(this)
             api = ApiServer(settings.port, settings.token, AtomicMediaRequestStore(filesDir)).also { it.start() }
         }
+        if (downloads == null) downloads = DownloadEngine(filesDir)
+        val engine = downloads
+        when (intent?.action) {
+            ACTION_DOWNLOAD_ENQUEUE -> {
+                val url = intent.getStringExtra(EXTRA_DOWNLOAD_URL).orEmpty()
+                val name = intent.getStringExtra(EXTRA_DOWNLOAD_NAME).orEmpty()
+                runCatching { engine?.enqueue(url, name) }
+            }
+            ACTION_DOWNLOAD_START -> intent.getStringExtra(EXTRA_DOWNLOAD_ID)?.let { engine?.start(it) }
+            ACTION_DOWNLOAD_PAUSE -> intent.getStringExtra(EXTRA_DOWNLOAD_ID)?.let { engine?.pause(it) }
+            ACTION_DOWNLOAD_RETRY -> intent.getStringExtra(EXTRA_DOWNLOAD_ID)?.let { engine?.retry(it) }
+        }
+        engine?.resumeQueued()
         return START_STICKY
     }
 
     override fun onDestroy() {
+        downloads?.close()
+        downloads = null
         api?.stop()
         api = null
         super.onDestroy()
     }
 
+    companion object {
+        const val ACTION_DOWNLOAD_ENQUEUE = "com.aurel.server.action.DOWNLOAD_ENQUEUE"
+        const val ACTION_DOWNLOAD_START = "com.aurel.server.action.DOWNLOAD_START"
+        const val ACTION_DOWNLOAD_PAUSE = "com.aurel.server.action.DOWNLOAD_PAUSE"
+        const val ACTION_DOWNLOAD_RETRY = "com.aurel.server.action.DOWNLOAD_RETRY"
+        const val EXTRA_DOWNLOAD_URL = "download_url"
+        const val EXTRA_DOWNLOAD_NAME = "download_name"
+        const val EXTRA_DOWNLOAD_ID = "download_id"
+    }
     override fun onBind(intent: Intent?): IBinder? = null
 
     private fun createChannel() {
