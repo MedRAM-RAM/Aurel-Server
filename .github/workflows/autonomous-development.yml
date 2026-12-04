@@ -3,7 +3,6 @@ name: Aurel Autonomous Development Loop
 on:
   schedule:
     - cron: '*/15 * * * *'
-    - cron: '0,30 * * * *'
   workflow_dispatch:
     inputs:
       run_development:
@@ -95,18 +94,32 @@ jobs:
     needs: develop
     if: >-
       needs.develop.result == 'success' &&
-      ((github.event_name == 'schedule' && github.event.schedule == '0,30 * * * *') ||
+      (github.event_name == 'schedule' ||
       (github.event_name == 'workflow_dispatch' && inputs.publish_build))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      - name: Check half-hour build window
+        id: gate
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "run_build=true" >> "$GITHUB_OUTPUT"
+          elif [ "$((10#$(date -u +%M) % 30))" -eq 0 ]; then
+            echo "run_build=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run_build=false" >> "$GITHUB_OUTPUT"
+            echo "Build window not due; development cycle completed."
+          fi
+
       - name: Checkout active development branch
+        if: steps.gate.outputs.run_build == 'true'
         uses: actions/checkout@v4
         with:
           ref: feature/phase-3-aurora-ui
           fetch-depth: 0
 
       - name: Increment Android version
+        if: steps.gate.outputs.run_build == 'true'
         id: version
         run: |
           python3 - <<'PY'
@@ -144,6 +157,7 @@ jobs:
           git push origin HEAD:feature/phase-3-aurora-ui
 
       - name: Dispatch APK build and release
+        if: steps.gate.outputs.run_build == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
