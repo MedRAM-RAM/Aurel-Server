@@ -45,6 +45,8 @@ class MainActivity : ComponentActivity() {
 
     private lateinit var settings: ServerSettings
     private lateinit var page: LinearLayout
+    private lateinit var rootContainer: LinearLayout
+    private lateinit var navigationBar: View
     private var tab = 0
     private var serverRequested = false
     private var revealToken = false
@@ -62,11 +64,11 @@ class MainActivity : ComponentActivity() {
         window.navigationBarColor = bg
         window.decorView.systemUiVisibility = 0
 
-        val root = LinearLayout(this).apply {
+        rootContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(bg)
         }
-        root.addView(topBar(), LinearLayout.LayoutParams(-1, dp(68)))
+        rootContainer.addView(topBar(), LinearLayout.LayoutParams(-1, dp(68)))
         val scroll = ScrollView(this).apply {
             isFillViewport = true
             clipToPadding = false
@@ -78,9 +80,10 @@ class MainActivity : ComponentActivity() {
             setPadding(dp(20), dp(10), dp(20), dp(20))
         }
         scroll.addView(page, ScrollView.LayoutParams(-1, -2))
-        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        root.addView(bottomBar(), LinearLayout.LayoutParams(-1, dp(76)))
-        setContentView(root)
+        rootContainer.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        navigationBar = bottomBar()
+        rootContainer.addView(navigationBar, LinearLayout.LayoutParams(-1, dp(76)))
+        setContentView(rootContainer)
         render()
     }
 
@@ -125,13 +128,19 @@ class MainActivity : ComponentActivity() {
                     isClickable = true
                     isFocusable = true
                     background = if (active) shape(Color.rgb(25, 58, 67), 15) else null
-                    setOnClickListener { tab = index; render() }
+                    setOnClickListener { tab = index; render(); refreshNavigation() }
                 }
                 cell.addView(txt(item.first, 21f, if (active) cyan else muted, true).apply { gravity = Gravity.CENTER })
                 cell.addView(txt(item.second, 10f, if (active) ink else muted, active).apply { gravity = Gravity.CENTER })
                 bar.addView(cell, LinearLayout.LayoutParams(0, dp(56), 1f))
             }
         return bar
+    }
+
+    private fun refreshNavigation() {
+        rootContainer.removeView(navigationBar)
+        navigationBar = bottomBar()
+        rootContainer.addView(navigationBar, LinearLayout.LayoutParams(-1, dp(76)))
     }
 
     private fun render() {
