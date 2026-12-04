@@ -1140,6 +1140,7 @@ public final class JellyarrActivity extends AppCompatActivity
         tab.setClickable(true);
         tab.setFocusable(true);
         tab.setContentDescription(I18n.tr(label));
+        ViewCompat.setTooltipText(tab, I18n.tr(label));
         tab.setPadding(0, dp(4), 0, dp(4));
         tab.setMinimumHeight(dp(52));
         tab.setBackground(new android.graphics.drawable.RippleDrawable(
@@ -3812,7 +3813,10 @@ public final class JellyarrActivity extends AppCompatActivity
                 hasActiveDownloads = (activeCount > 0);
 
                 if (downloadSummaryBadge != null) {
-                    downloadSummaryBadge.setText(activeCount + " Active / " + torrents.size() + " Total");
+                    // Keep the compact header badge legible on narrow screens; the full count
+                    // remains available to accessibility services.
+                    downloadSummaryBadge.setText(activeCount + "/" + torrents.size());
+                    downloadSummaryBadge.setContentDescription(I18n.tr(activeCount + " active downloads, " + torrents.size() + " total"));
                     downloadSummaryBadge.setTextColor(activeCount > 0 ? getSuccessColor() : AppTheme.textMuted());
                 }
                 if (homeDownloadsCountBadge != null) {
@@ -4810,7 +4814,8 @@ public final class JellyarrActivity extends AppCompatActivity
         item.setTag(tabIndex);
         item.setClickable(true);
         item.setFocusable(true);
-        item.setContentDescription(description);
+        item.setContentDescription(I18n.tr(description));
+        ViewCompat.setTooltipText(item, I18n.tr(description));
         ImageView icon = new ImageView(this);
         icon.setTag(isColorLogoRes(iconRes) ? "logo" : "icon");
         icon.setImageResource(iconRes);
