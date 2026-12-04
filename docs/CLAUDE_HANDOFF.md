@@ -68,4 +68,4 @@ Updated 2026-12-04
 2. Agree on Jellyfin connector DTOs/interfaces; Claude Code can then work in jellyfin/ without touching core API/storage.
 3. Implement local-first Download Engine with durable queue state, pause/resume, retries and crash recovery.
 4. Implement Stremio add-on support and safe Library Organizer.
-6. Profile CPU/memory/storage use and run end-to-end validation before release.
+5. Profile CPU/memory/storage use and run end-to-end validation before release.
