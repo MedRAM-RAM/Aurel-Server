@@ -376,6 +376,7 @@ class MainActivity : ComponentActivity() {
                 card.addView(txt((lib.type ?: "Mixed collection") + " · " + lib.locations.size + " media paths", 11f, muted, false))
                 page.addView(card, params(-1, -2, 0, 8))
             }
+            page.addView(button("Request Jellyfin library scan", false) { refreshJellyfinLibraries() }, params(-1, dp(46), 0, 18))
         }
         heading("Organizer", "LIBRARY PIPELINE")
         val organizer = panel()
@@ -387,6 +388,26 @@ class MainActivity : ComponentActivity() {
         page.addView(organizer)
     }
 
+    private fun refreshJellyfinLibraries() {
+        if (jellyfinBusy) return
+        val url = jellyfinSettings.baseUrl
+        val key = jellyfinSettings.apiKey()
+        if (url.isBlank() || key.isNullOrBlank()) return
+        jellyfinBusy = true; jellyfinStatus = "Requesting library scan"; render()
+        Thread {
+            val connector = JellyfinConnector(url, key)
+            val result = connector.refresh()
+            val refreshed = if (result is JellyfinResult.Ok) connector.libraries() else result
+            runOnUiThread {
+                jellyfinBusy = false
+                when (refreshed) {
+                    is JellyfinResult.Ok -> { jellyfinLibraries = refreshed.value; jellyfinStatus = "Scan requested"; jellyfinStatusColor = green }
+                    is JellyfinResult.Failure -> { jellyfinStatus = refreshed.message; jellyfinStatusColor = amber }
+                }
+                render(); Toast.makeText(this, jellyfinStatus, Toast.LENGTH_LONG).show()
+            }
+        }.start()
+    }
     private fun connectJellyfin(url: String, enteredKey: String) {
         if (url.isBlank()) { Toast.makeText(this, "Enter a Jellyfin server address", Toast.LENGTH_SHORT).show(); return }
         jellyfinBusy = true; jellyfinStatus = "Connecting"; render()
