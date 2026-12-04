@@ -1,35 +1,41 @@
-# Aurel Server Architecture
+# Aurel-Server Architecture
 
-Aurel is the Android control client. Aurel-Server is the Kotlin-first Android server runtime and orchestration API. Jellyfin remains an independent media server connected over its HTTP API and owns library scanning/indexing, playback, streaming, users and transcoding.
+Aurel-Server is the sole active Aurel product: a standalone Kotlin-first Android server/runtime with its own management API. The separate Aurel Android client is discontinued. Arr services and integrations are out of scope.
 
-## Components
-1. Versioned Server API and bearer-token authentication.
-2. Internal Media Manager for movie/series request lifecycle.
-3. Local-first Download Engine with queue, progress, retries and recovery.
-4. Stremio Add-on Engine for manifests, catalog, metadata and streams; add-ons are not automatically indexers.
-5. Library Organizer with canonical path validation and atomic import.
-6. Jellyfin Connector for connection checks, library discovery and refresh.
-7. Lightweight local persistence with schema versioning and safe atomic writes.
+## Product components
+1. Versioned server API and bearer-token authentication.
+2. Media request lifecycle and local persistence.
+3. Local-first Download Engine for direct HTTP(S) resources, with a durable queue and crash recovery.
+4. Stremio add-on client for manifests, catalogs, metadata and stream candidates. Add-ons are discovery/metadata/stream providers, not assumed download backends.
+5. Library Organizer for validated paths, staging and atomic import.
+6. Jellyfin connector using only the independent Jellyfin server's HTTP API.
 
-Kotlin/JVM is used for domain/orchestration; Android APIs stay in platform adapters. Prefer small dependencies and balanced resource use. Protect APIs and never log secrets.
+Jellyfin retains ownership of scanning/indexing, playback, streaming, users and transcoding. Aurel-Server must not reimplement those services.
+
+## Engineering principles
+- Kotlin-first domain and orchestration code; Android APIs remain in platform adapters.
+- Prefer lightweight dependencies and platform/JDK APIs where practical.
+- Balance throughput with CPU, memory and storage use.
+- Persist durable state with schema versioning and safe atomic writes.
+- Authenticate management endpoints; never log tokens, API keys, authorization headers or signed source URLs.
+- Treat remote metadata and stream URLs as untrusted input. Validate schemes, paths, redirects and output destinations.
 
 ## Current implementation
 - Ktor CIO server and authenticated versioned API.
 - Public health endpoint and protected status endpoint.
-- Media request domain model for movies and series.
+- Movie/series media request domain model.
 - Local JSON persistence using Android AtomicFile, schema version 1.
-- Authenticated list/create endpoints under /api/v1/media/requests.
+- Authenticated list/create endpoints under `/api/v1/media/requests`.
 
-## Stage boundaries
-- ChatGPT: media request lifecycle, storage, download engine, library organizer and API contracts.
-- Claude Code: isolated jellyfin/ and stremio/ packages after agreeing on interfaces. Do not modify storage or core API routes concurrently.
-- Jellyfin stays external; Aurel-Server only calls its HTTP API.
+## Ownership and integration boundaries
+- ChatGPT: core runtime, API/auth, media requests, persistence, Download Engine, Library Organizer and CI.
+- Claude Code: isolated `jellyfin/` and `stremio/` packages, coordinated through GitHub Issue #5 and `docs/AGENT_SYNC.md`.
+- Shared DTOs and core routes require agreement in GitHub before cross-boundary changes.
+- Jellyfin remains an external service; no Arr integration and no separate client application.
 
-## Planned stages
-1. Complete media request CRUD, validation, persistence tests and API contract.
-2. Implement local-first download queue, progress, retries, pause/resume and crash recovery.
-3. Implement Jellyfin connector over its HTTP API.
-4. Implement Stremio add-on manifest/catalog/meta/stream support.
-5. Implement safe library organization and atomic import.
-6. Integrate Aurel client with the stable API.
-7. Profile CPU/memory/storage use and run end-to-end validation before release.
+## Delivery sequence
+1. Media request manager and local persistence (merged).
+2. Jellyfin connector and Stremio add-on client in isolated packages; verify and merge after final-head CI.
+3. Durable local-first Download Engine: explicit state machine, HTTP(S)-only transfer, pause/resume/retry, progress, bounded concurrency and crash recovery.
+4. Library Organizer: canonical path validation, safe staging, collision handling, atomic import and recovery.
+5. End-to-end tests, security review and CPU/memory/storage profiling before release.
