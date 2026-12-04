@@ -28,6 +28,9 @@ class ServerService : Service() {
             .setSmallIcon(android.R.drawable.stat_notify_sync)
             .setOngoing(true).build())
         val stoppingApi = intent?.action == ACTION_STOP_API
+        val downloadAction = intent?.action in setOf(
+            ACTION_DOWNLOAD_ENQUEUE, ACTION_DOWNLOAD_START, ACTION_DOWNLOAD_PAUSE, ACTION_DOWNLOAD_RETRY
+        )
         if (downloads == null) downloads = DownloadEngine(filesDir) {
             val completedStartId = latestStartId
             Handler(Looper.getMainLooper()).post {
@@ -36,7 +39,7 @@ class ServerService : Service() {
                 }
             }
         }
-        if (!stoppingApi && api == null) {
+        if (!stoppingApi && !downloadAction && api == null) {
             runCatching {
                 val settings = ServerSettings(this)
                 ApiServer(settings.port, settings.token, AtomicMediaRequestStore(filesDir)).also { it.start() }
