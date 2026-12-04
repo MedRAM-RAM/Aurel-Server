@@ -2,7 +2,7 @@ name: Aurel Server CI
 
 on:
   push:
-    branches: ["rewrite/**", "feature/**", "main", "master"]
+    branches: ["rewrite/**", "feature/**", "fix/**", "main", "master"]
   pull_request:
   workflow_dispatch:
 
@@ -20,10 +20,12 @@ jobs:
           distribution: temurin
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v4
-      - name: Install Android SDK
-        run: |
-          yes | sdkmanager --licenses >/dev/null
-          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          api-level: 35
+          build-tools: 35.0.0
+          accept-android-sdk-licenses: true
       - name: Unit tests
         run: ./gradlew --no-daemon testDebugUnitTest
       - name: Build debug APK
