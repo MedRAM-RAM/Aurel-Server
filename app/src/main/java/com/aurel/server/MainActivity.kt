@@ -23,6 +23,9 @@ import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import com.aurel.server.server.ServerService
 import com.aurel.server.server.ServerSettings
+import com.aurel.server.download.AtomicJsonDownloadStore
+import com.aurel.server.download.DownloadJob
+import com.aurel.server.download.DownloadStatus
 import java.net.Inet4Address
 import java.net.NetworkInterface
 import java.util.Locale
@@ -176,7 +179,7 @@ class MainActivity : ComponentActivity() {
 
         val stats = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         stats.addView(metric("02", "Media components", "Jellyfin + Transmission"), LinearLayout.LayoutParams(0, dp(112), 1f))
-        stats.addView(metric("—", "Active downloads", "Queue UI integration pending"), LinearLayout.LayoutParams(0, dp(112), 1f).apply { marginStart = dp(10) })
+        stats.addView(metric(loadDownloads()?.count { it.status == DownloadStatus.DOWNLOADING }?.toString() ?: "!", "Active downloads", "From local saved queue"), LinearLayout.LayoutParams(0, dp(112), 1f).apply { marginStart = dp(10) })
         page.addView(stats, params(-1, -2, 0, 18))
 
         heading("Services", "CONNECTED COMPONENTS")
@@ -196,27 +199,86 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun downloads() {
+        val jobs = loadDownloads()
+        val active = jobs?.count { it.status == DownloadStatus.DOWNLOADING } ?: 0
+        val completed = jobs?.count { it.status == DownloadStatus.COMPLETED } ?: 0
         page.addView(txt("TRANSFER CENTER", 10f, cyan, true))
         page.addView(txt("Downloads", 28f, ink, true, 5))
-        page.addView(txt("Direct HTTP and torrent transfers, designed for your device.", 13f, muted, false, 18))
+        page.addView(txt("Your persisted local queue. Transfer controls appear when the worker is connected.", 13f, muted, false, 18))
         val stats = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        stats.addView(metric("0", "Active", "No live jobs connected"), LinearLayout.LayoutParams(0, dp(104), 1f))
-        stats.addView(metric("0", "Completed", "No items to display"), LinearLayout.LayoutParams(0, dp(104), 1f).apply { marginStart = dp(10) })
+        stats.addView(metric(if (jobs == null) "!" else active.toString(), "Active", "Saved queue state"), LinearLayout.LayoutParams(0, dp(104), 1f))
+        stats.addView(metric(if (jobs == null) "!" else completed.toString(), "Completed", "Saved queue state"), LinearLayout.LayoutParams(0, dp(104), 1f).apply { marginStart = dp(10) })
         page.addView(stats, params(-1, -2, 0, 18))
         heading("Download engines", "LOCAL WORKERS")
-        page.addView(engine("Direct HTTP", "Durable queue and resumable transfer worker", "Core foundation available", green, "HTTP"))
-        page.addView(engine("Torrent", "Transmission RPC and infoHash routing", "Waiting for managed runtime", amber, "TOR"))
-        heading("Queue", "YOUR ACTIVITY")
-        val empty = panel()
-        empty.gravity = Gravity.CENTER
-        empty.setPadding(dp(22), dp(28), dp(22), dp(28))
-        empty.addView(txt("⇩", 34f, cyan, true, 8).apply { gravity = Gravity.CENTER })
-        empty.addView(txt("Nothing downloading yet", 17f, ink, true, 7).apply { gravity = Gravity.CENTER })
-        empty.addView(txt("Your activity will appear here when the dashboard is connected to the durable queue and worker.", 12f, muted, false).apply {
-            gravity = Gravity.CENTER
-            textAlignment = View.TEXT_ALIGNMENT_CENTER
-        })
-        page.addView(empty)
+        page.addView(engine("Direct HTTP", "Durable queue and resumable transfer worker", "Queue storage available · worker integration pending", green, "HTTP"))
+        page.addView(engine("Torrent", "Transmission RPC and infoHash routing", "Transmission integration pending", amber, "TOR"))
+        heading("Queue", "PERSISTED ACTIVITY")
+        when {
+            jobs == null -> {
+                val error = panel()
+                error.addView(txt("Queue unavailable", 16f, ink, true, 6))
+                error.addView(txt("The local queue could not be read. Existing data was not changed. Check app storage before retrying.", 12f, amber, false))
+                page.addView(error)
+            }
+            jobs.isEmpty() -> {
+                val empty = panel()
+                empty.gravity = Gravity.CENTER
+                empty.setPadding(dp(22), dp(28), dp(22), dp(28))
+                empty.addView(txt("⇩", 34f, cyan, true, 8).apply { gravity = Gravity.CENTER })
+                empty.addView(txt("Nothing in your queue yet", 17f, ink, true, 7).apply { gravity = Gravity.CENTER })
+                empty.addView(txt("New direct HTTP jobs will appear here after the enqueue and worker flow is connected.", 12f, muted, false).apply {
+                    gravity = Gravity.CENTER
+                    textAlignment = View.TEXT_ALIGNMENT_CENTER
+                })
+                page.addView(empty)
+            }
+            else -> jobs.sortedByDescending { it.updatedAtEpochMs }.forEach { job ->
+                page.addView(downloadCard(job), params(-1, -2, 0, 10))
+            }
+        }
+        page.addView(txt("Queue records are read from app-private storage. A saved DOWNLOADING state is not proof of an active worker process.", 10f, muted, false, 14))
+    }
+
+    private fun loadDownloads(): List<DownloadJob>? = try {
+        AtomicJsonDownloadStore(filesDir).list()
+    } catch (_: Exception) {
+        null
+    }
+
+    private fun downloadCard(job: DownloadJob): View {
+        val card = panel()
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        row.addView(txt(job.fileName, 14f, ink, true), LinearLayout.LayoutParams(0, -2, 1f))
+        val stateColor = when (job.status) {
+            DownloadStatus.COMPLETED -> green
+            DownloadStatus.FAILED -> Color.rgb(255, 112, 112)
+            DownloadStatus.DOWNLOADING -> cyan
+            DownloadStatus.PAUSED, DownloadStatus.QUEUED -> amber
+        }
+        row.addView(pill(job.status.wireValue.uppercase(Locale.US), stateColor))
+        card.addView(row)
+        val progress = job.progressPercent?.let { "$it% · " } ?: ""
+        val total = job.totalBytes?.let { formatBytes(it) } ?: "size unknown"
+        card.addView(txt("$progress${formatBytes(job.bytesDownloaded)} of $total", 11f, muted, false, 7))
+        if (job.status == DownloadStatus.FAILED && !job.errorCode.isNullOrBlank()) {
+            card.addView(txt("Error: ${job.errorCode}", 10f, Color.rgb(255, 145, 145), false, 4))
+        }
+        return card
+    }
+
+    private fun formatBytes(value: Long): String {
+        if (value < 1024L) return "$value B"
+        val units = arrayOf("KB", "MB", "GB", "TB")
+        var amount = value.toDouble()
+        var index = -1
+        do {
+            amount /= 1024.0
+            index++
+        } while (amount >= 1024.0 && index < units.lastIndex)
+        return String.format(Locale.US, "%.1f %s", amount, units[index])
     }
 
     private fun library() {
