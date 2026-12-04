@@ -47,6 +47,7 @@ class MainActivity : ComponentActivity() {
     private val amber = Color.rgb(245, 184, 89)
 
     private lateinit var settings: ServerSettings
+    private val downloadStore by lazy(LazyThreadSafetyMode.NONE) { AtomicJsonDownloadStore(filesDir) }
     private lateinit var page: LinearLayout
     private lateinit var rootContainer: LinearLayout
     private lateinit var navigationBar: View
@@ -88,6 +89,11 @@ class MainActivity : ComponentActivity() {
         rootContainer.addView(navigationBar, LinearLayout.LayoutParams(-1, dp(76)))
         setContentView(rootContainer)
         render()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::page.isInitialized) render()
     }
 
     private fun topBar(): View {
@@ -240,7 +246,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun loadDownloads(): List<DownloadJob>? = try {
-        AtomicJsonDownloadStore(filesDir).list()
+        downloadStore.list()
     } catch (_: Exception) {
         null
     }
