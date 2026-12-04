@@ -7,7 +7,6 @@ import com.aurel.server.media.MediaType
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
-import java.io.FileInputStream
 import java.io.FileOutputStream
 
 interface MediaRequestStore {
@@ -35,9 +34,9 @@ class AtomicMediaRequestStore(filesDir: File) : MediaRequestStore {
     }
 
     private fun readAll(): List<MediaRequest> {
-        if (!atomicFile.baseFile.exists() && !atomicFile.baseFile.exists()) return emptyList()
+        if (!atomicFile.baseFile.exists() && !File(atomicFile.baseFile.path + ".bak").exists()) return emptyList()
         return try {
-            FileInputStream(atomicFile.baseFile).use { input ->
+            atomicFile.openRead().use { input ->
                 val text = input.bufferedReader(Charsets.UTF_8).use { it.readText() }
                 val root = JSONObject(text)
                 require(root.optInt("schemaVersion", -1) == SCHEMA_VERSION) {
