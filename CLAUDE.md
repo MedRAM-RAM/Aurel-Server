@@ -14,7 +14,7 @@ files with `MediaNameParser`, plan them with `OrganizePlanner`, copy them with `
 and ask Jellyfin to rescan. Download folders: `Downloads/movies`, `Downloads/series`, `Downloads/torrents`.
 
 ## Releases
-- `.github/workflows/apk.yml` builds the debug APK and publishes a pre-release (`build-<run>-<version>`) on every
+- `.github/workflows/apk.yml` builds the debug APK and publishes a release marked Latest (`build-<run>-<version>`) on every
   push to `ccr-*`, `claude/**`, `feature/**`.
 - The Jellyfin runtime bundle (`assets/jellyfin-bootstrap.tar.xz.part_*`, 130 MB) is not in this repo: CI fetches it
   from the public Jellyarr repo. Do not apply any APK size limit.

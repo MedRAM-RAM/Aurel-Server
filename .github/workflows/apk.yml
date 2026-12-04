@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       channel:
-        description: 'Release channel (beta = pre-release, stable = full release)'
+        description: 'Release channel (both are published as releases; the title says beta or stable)'
         required: false
         default: 'beta'
         type: choice
@@ -108,7 +108,7 @@ jobs:
           path: app/build/outputs/apk/debug/*.apk
           retention-days: 14
 
-      - name: Publish APK as a GitHub pre-release
+      - name: Publish APK as a GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -122,10 +122,13 @@ jobs:
             echo "versionCode: ${JELLYARR_VERSION_CODE}"
             echo "sha256: ${SHA}"
           } > /tmp/release_body.md
-          FLAGS="--prerelease"
-          if [ "${{ inputs.channel }}" = "stable" ]; then FLAGS="--latest"; fi
+          # Every build is a normal release (shown as "Latest"); the title says which channel it is.
+          CHANNEL="${{ inputs.channel }}"
+          LABEL="beta"
+          if [ "$CHANNEL" = "stable" ]; then LABEL="stable"; fi
+          FLAGS="--latest"
           gh release create "$TAG" "$APK" "${APK}.sha256" \
             --target "$GITHUB_SHA" \
             $FLAGS \
-            --title "Aurel Server ${JELLYARR_VERSION_NAME} (build ${GITHUB_RUN_NUMBER})" \
+            --title "Aurel Server ${JELLYARR_VERSION_NAME} ${LABEL} (build ${GITHUB_RUN_NUMBER})" \
             --notes-file /tmp/release_body.md

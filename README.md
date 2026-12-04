@@ -66,7 +66,7 @@ the tests but cannot install Jellyfin.
 
 ## Releases
 Every push to `main` (and to `ccr-*`, `claude/**` and `feature/**` branches) builds the APK and publishes a
-pre-release `build-<run>-<version>` with the APK and its SHA-256. Stable releases are started by hand from the
+release `build-<run>-<version>` (shown as Latest) with the APK and its SHA-256. Stable releases are started by hand from the
 Actions tab (`apk.yml`, channel `stable`).
 
 ## License
