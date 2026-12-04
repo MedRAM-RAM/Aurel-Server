@@ -40,9 +40,9 @@ public final class AppTheme {
     private static final int[] ACCENT_LIGHT = {
             0xFF0B7EA8, 0xFF6D28D9, 0xFF047857, 0xFFB45309, 0xFFBE123C, 0xFFC2410C, 0xFF0F766E, 0xFF4338CA};
 
-    private static int mode = MODE_AMOLED;
-    private static int accentIndex = 0;
-    private static boolean dark = true;
+    private static int mode = MODE_LIGHT;
+    private static int accentIndex = 1;
+    private static boolean dark = false;
     private static boolean initialized = false;
 
     private static int bg, card, inner, outline, outlineStrong;
@@ -56,11 +56,11 @@ public final class AppTheme {
     public static synchronized void init(Context ctx) {
         Context app = ctx.getApplicationContext() != null ? ctx.getApplicationContext() : ctx;
         SharedPreferences sp = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        mode = sp.getInt(KEY_MODE, MODE_AMOLED);
-        if (mode < MODE_SYSTEM || mode > MODE_AMOLED) mode = MODE_AMOLED;
-        accentIndex = sp.getInt(KEY_ACCENT, 0);
+        mode = sp.getInt(KEY_MODE, MODE_LIGHT);
+        if (mode < MODE_SYSTEM || mode > MODE_AMOLED) mode = MODE_LIGHT;
+        accentIndex = sp.getInt(KEY_ACCENT, 1);
         if (accentIndex == ACCENT_DYNAMIC && !isDynamicAvailable()) accentIndex = 0;
-        if (accentIndex < ACCENT_DYNAMIC || accentIndex >= ACCENT_NAMES.length) accentIndex = 0;
+        if (accentIndex < ACCENT_DYNAMIC || accentIndex >= ACCENT_NAMES.length) accentIndex = 1;
 
         if (mode == MODE_LIGHT) {
             dark = false;
@@ -76,11 +76,11 @@ public final class AppTheme {
     }
 
     private static void ensure() {
-        // Defensive default (AMOLED + Ocean) if a getter is hit before init(); keeps the old look.
+        // Defensive Aurora default if a getter is hit before init().
         if (!initialized) {
-            mode = MODE_AMOLED;
-            accentIndex = 0;
-            dark = true;
+            mode = MODE_LIGHT;
+            accentIndex = 1;
+            dark = false;
             build(null);
             initialized = true;
         }

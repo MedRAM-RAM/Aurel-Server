@@ -1,5 +1,9 @@
-What's new in 1.1.0-beta1
-- Sonarr, Radarr, Prowlarr and FlareSolverr are removed. The app now runs Jellyfin and Transmission.
-- First launch: a required setup wizard installs Jellyfin and Transmission, starts them and links their folders.
-- Finished downloads are identified from their names, copied into the Movies / TV libraries and Jellyfin rescans (Media tab > ORGANIZE FILES for manual control).
-- Download folders are now Downloads/movies and Downloads/series.
+Aurel Server 1.1.1-beta1
+
+Dashboard redesign:
+- Reworked the Home screen hierarchy with a clear server overview and compact section headings.
+- Added dedicated dashboard sections for services, Transmission downloads, client endpoints, and storage/playback health.
+- Unified dashboard cards with the existing theme-aware UiKit surfaces and spacing.
+- Updated visible app branding to Aurel Server.
+- Preserved existing server controls, service lifecycle, endpoint copy actions, setup progress, and diagnostics.
+- Added Arabic translations for the new dashboard labels.

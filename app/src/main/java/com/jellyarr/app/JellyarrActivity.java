@@ -1068,18 +1068,18 @@ public final class JellyarrActivity extends AppCompatActivity
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setPadding(0, dp(2), 0, dp(2));
 
-        // Logo Mark (Jellyarr Logo, White)
+        // Aurel Server mark, tinted with the active theme.
         ImageView logo = new ImageView(this);
-        logo.setImageResource(R.drawable.ic_jellyarr_logo);
+        logo.setImageResource(R.drawable.ic_aurel_mark);
         logo.setColorFilter(AppTheme.text());
         logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
         LinearLayout.LayoutParams logoParams = new LinearLayout.LayoutParams(dp(28), dp(28));
         logoParams.setMarginEnd(dp(10));
         header.addView(logo, logoParams);
 
-        // App Branding Name: JELLYARR (Uppercase, tracking-widest)
+        // App branding: Aurel Server.
         TextView title = new TextView(this);
-        title.setText("JELLYARR");
+        title.setText("AUREL SERVER");
         title.setTextSize(14f);
         title.setLetterSpacing(0.14f);
         title.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
@@ -1140,6 +1140,7 @@ public final class JellyarrActivity extends AppCompatActivity
         tab.setClickable(true);
         tab.setFocusable(true);
         tab.setContentDescription(I18n.tr(label));
+        ViewCompat.setTooltipText(tab, I18n.tr(label));
         tab.setPadding(0, dp(4), 0, dp(4));
         tab.setMinimumHeight(dp(52));
         tab.setBackground(new android.graphics.drawable.RippleDrawable(
@@ -1170,23 +1171,23 @@ public final class JellyarrActivity extends AppCompatActivity
         ImageView icon = new ImageView(this);
         icon.setTag("icon");
         icon.setImageResource(iconRes);
-        FrameLayout.LayoutParams iconParams = new FrameLayout.LayoutParams(dp(22), dp(22));
+        FrameLayout.LayoutParams iconParams = new FrameLayout.LayoutParams(dp(24), dp(24));
         iconParams.gravity = Gravity.CENTER;
         pill.addView(icon, iconParams);
-        tab.addView(pill, new LinearLayout.LayoutParams(dp(52), dp(30)));
+        // Aurora / Neon Glass: icon-first navigation keeps the bar quiet and spacious.
+        tab.addView(pill, new LinearLayout.LayoutParams(dp(48), dp(42)));
 
         TextView labelView = new TextView(this);
         labelView.setTag("label");
         labelView.setText(label);
-        labelView.setTextSize(11f);
+        labelView.setTextSize(10f);
         labelView.setGravity(Gravity.CENTER);
         labelView.setSingleLine(true);
         labelView.setEllipsize(android.text.TextUtils.TruncateAt.END);
         labelView.setIncludeFontPadding(false);
         labelView.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.topMargin = dp(4);
-        tab.addView(labelView, lp);
+        labelView.setVisibility(View.GONE); // Full labels remain available to TalkBack via contentDescription.
+        ViewCompat.setTooltipText(tab, I18n.tr(label));
 
         parent.addView(tab, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
     }
@@ -2075,7 +2076,7 @@ public final class JellyarrActivity extends AppCompatActivity
 
     private View buildHomeTab() {
         FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(getBgColor());
+        root.setBackgroundColor(AppTheme.bg());
 
         ScrollView scroll = new ScrollView(this);
         scroll.setVerticalScrollBarEnabled(false);
@@ -2083,57 +2084,114 @@ public final class JellyarrActivity extends AppCompatActivity
         scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
         scroll.setSmoothScrollingEnabled(true);
         scroll.setFillViewport(true);
-        scroll.setBackgroundColor(getBgColor());
-        // Bottom padding ensures content scrolls completely clear of the docked action bar
-        scroll.setPadding(dp(16), dp(12), dp(16), dp(130));
+        scroll.setBackgroundColor(AppTheme.bg());
+        scroll.setPadding(dp(18), dp(14), dp(18), dp(142));
         scroll.setClipToPadding(false);
 
-        LinearLayout layout = new LinearLayout(this);
-        layout.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout layout = UiKit.column(this);
+        layout.setClipToPadding(false);
 
-        // 0. Dynamic Emergency Password Reset Banner (Appears only during active reset, auto-hides after 5m)
+        // Keep emergency account recovery visible before normal dashboard content.
         homePasswordResetBanner = buildHomePasswordResetBanner();
         layout.addView(homePasswordResetBanner);
 
-        // 1. Hero Status Section (Clean, Unboxed)
-        layout.addView(buildServerHeroSection());
+        // The live overview card is the Home hero; avoid a second title/subtitle stack above it.
 
-        // 2. Error diagnostics right under the server status (the startup progress sits at the bottom of the
-        //    Services card). Cards hide themselves when idle.
-        startupProgressCard = buildRealStartupProgressCard();   // shown at the bottom of the Services card
+        // Primary server status card. Its live views are still updated by the existing controller.
+        LinearLayout overviewCard = UiKit.card(this);
+        LinearLayout overviewHeading = UiKit.row(this);
+        overviewHeading.setGravity(Gravity.CENTER_VERTICAL);
+        ImageView overviewIcon = new ImageView(this);
+        overviewIcon.setImageResource(R.drawable.ic_home);
+        overviewIcon.setColorFilter(AppTheme.accent());
+        LinearLayout.LayoutParams overviewIconLp = new LinearLayout.LayoutParams(dp(20), dp(20));
+        overviewIconLp.setMarginEnd(dp(9));
+        overviewHeading.addView(overviewIcon, overviewIconLp);
+        TextView overviewTitle = UiKit.title(this, "Server status");
+        overviewTitle.setTextSize(14f);
+        overviewHeading.addView(overviewTitle, new LinearLayout.LayoutParams(0, -2, 1f));
+        overviewCard.addView(overviewHeading);
+        overviewCard.addView(buildServerHeroSection());
+        TextView overviewHint = UiKit.caption(this,
+                "Live status and uptime update automatically while the server is running.");
+        overviewHint.setPadding(0, dp(8), 0, 0);
+        overviewCard.addView(overviewHint);
+        layout.addView(overviewCard);
 
+        // Existing error diagnostics and startup progress keep their current callbacks and actions.
         errorDiagnosticCard = buildErrorDiagnosticCard();
         layout.addView(errorDiagnosticCard);
+        startupProgressCard = buildRealStartupProgressCard();
 
-        layout.addView(createSectionSpacer(dp(12)));
-
-        // 3. Client Streaming IPs & Linked Account (rows inside one card)
-        LinearLayout connectCard = UiKit.card(this);
-        connectCard.setPadding(dp(8), dp(12), dp(8), dp(6));
-        TextView connectTitle = UiKit.overline(this, "Connect");
-        connectTitle.setPadding(dp(8), 0, dp(8), dp(2));
-        connectCard.addView(connectTitle);
-        connectCard.addView(buildClientStreamingIpsSection());
-        layout.addView(connectCard);
-
-        // 4. Services Control Plane (Horizontal Icon Row)
+        layout.addView(buildDashboardSectionHeader("Services",
+                "Manage the media stack running on this device"));
         LinearLayout servicesCard = UiKit.card(this);
         servicesCard.addView(buildServicesControlPlaneSection());
         servicesCard.addView(startupProgressCard);
         layout.addView(servicesCard);
 
+        // Downloads belong to the optional media stack; do not expose a dead destination when disabled.
+        if (isMediaStackEnabled()) {
+            layout.addView(buildDashboardSectionHeader("Downloads",
+                    "Transmission activity and queue summary"));
+            layout.addView(buildHomeDownloadsSummaryCard());
+        }
+
+        layout.addView(buildDashboardSectionHeader("Connect",
+                "Addresses and account details for your clients"));
+        LinearLayout connectCard = UiKit.card(this);
+        connectCard.setPadding(dp(8), dp(10), dp(8), dp(6));
+        connectCard.addView(buildClientStreamingIpsSection());
+        layout.addView(connectCard);
+
+        layout.addView(buildDashboardSectionHeader("Storage & playback",
+                "Device capacity and current playback mode"));
+        layout.addView(buildServerHealthCard());
+
         scroll.addView(layout);
         root.addView(scroll, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        // Docked Server Controls at Bottom
+        // Preserve the existing persistent Start / Restart / Stop action dock.
         homeActionDock = buildHomeActionDock();
         FrameLayout.LayoutParams dockParams = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         dockParams.gravity = Gravity.BOTTOM;
         root.addView(homeActionDock, dockParams);
-
         return root;
+    }
+
+    /** Icon-led compact divider: visual grouping without stacking large headings and subtitles. */
+    private View buildDashboardSectionHeader(String title, String subtitle) {
+        LinearLayout block = new LinearLayout(this);
+        block.setOrientation(LinearLayout.HORIZONTAL);
+        block.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.topMargin = dp(12);
+        lp.bottomMargin = dp(6);
+        block.setLayoutParams(lp);
+
+        int iconRes = R.drawable.ic_activity;
+        String key = title == null ? "" : title.toLowerCase(java.util.Locale.ROOT);
+        if (key.contains("service")) iconRes = R.drawable.ic_services;
+        else if (key.contains("download")) iconRes = R.drawable.ic_downloads;
+        else if (key.contains("connect")) iconRes = R.drawable.ic_open_in_browser;
+        else if (key.contains("storage") || key.contains("playback")) iconRes = R.drawable.ic_storage;
+        else if (key.contains("overview") || key.contains("server")) iconRes = R.drawable.ic_home;
+
+        ImageView mark = new ImageView(this);
+        mark.setImageResource(iconRes);
+        mark.setColorFilter(AppTheme.accent());
+        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(17), dp(17));
+        iconLp.setMarginEnd(dp(8));
+        block.addView(mark, iconLp);
+
+        TextView heading = UiKit.title(this, title);
+        heading.setTextSize(14f);
+        heading.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        block.addView(heading, new LinearLayout.LayoutParams(0, -2, 1f));
+        // Supporting copy is intentionally omitted here; details belong inside each card.
+        return block;
     }
 
     private View buildHomePasswordResetBanner() {
@@ -2451,13 +2509,8 @@ public final class JellyarrActivity extends AppCompatActivity
     }
 
     private View buildServerHealthCard() {
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout card = UiKit.card(this);
         card.setPadding(dp(16), dp(14), dp(16), dp(14));
-        card.setBackground(createCardDrawable(getSurfaceColor(), dp(14)));
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-        params.topMargin = dp(12);
-        card.setLayoutParams(params);
 
         TextView header = new TextView(this);
         header.setText("STORAGE & PLAYBACK STATUS");
@@ -3393,23 +3446,25 @@ public final class JellyarrActivity extends AppCompatActivity
     // -- Home Downloads Summary Card -------------------------------------------
 
     private View buildHomeDownloadsSummaryCard() {
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(14), dp(12), dp(14), dp(12));
-        card.setBackground(createCardDrawable(getSurfaceColor(), dp(8)));
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-        params.topMargin = dp(10);
-        card.setLayoutParams(params);
+        LinearLayout card = UiKit.card(this);
+        card.setPadding(dp(16), dp(14), dp(16), dp(14));
 
         LinearLayout headerRow = new LinearLayout(this);
         headerRow.setOrientation(LinearLayout.HORIZONTAL);
         headerRow.setGravity(Gravity.CENTER_VERTICAL);
 
+        ImageView downloadsIcon = new ImageView(this);
+        downloadsIcon.setImageResource(R.drawable.ic_downloads);
+        downloadsIcon.setColorFilter(AppTheme.accent());
+        LinearLayout.LayoutParams downloadsIconLp = new LinearLayout.LayoutParams(dp(18), dp(18));
+        downloadsIconLp.setMarginEnd(dp(8));
+        headerRow.addView(downloadsIcon, downloadsIconLp);
+
         TextView title = new TextView(this);
-        title.setText("ACTIVE DOWNLOADS");
-        title.setTextSize(11);
-        title.setTypeface(UiKit.BOLD);
-        title.setTextColor(getSecondaryTextColor());
+        title.setText("Downloads");
+        title.setTextSize(14);
+        title.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        title.setTextColor(getPrimaryTextColor());
         headerRow.addView(title, new LinearLayout.LayoutParams(0, -2, 1.0f));
 
         homeDownloadsCountBadge = new TextView(this);
@@ -3637,14 +3692,19 @@ public final class JellyarrActivity extends AppCompatActivity
         headerRow.setOrientation(LinearLayout.HORIZONTAL);
         headerRow.setGravity(Gravity.CENTER_VERTICAL);
 
+        ImageView downloadIcon = new ImageView(this);
+        downloadIcon.setImageResource(R.drawable.ic_downloads);
+        downloadIcon.setColorFilter(AppTheme.accent());
+        LinearLayout.LayoutParams downloadIconLp = new LinearLayout.LayoutParams(dp(18), dp(18));
+        downloadIconLp.setMarginEnd(dp(8));
+        headerRow.addView(downloadIcon, downloadIconLp);
+
         TextView title = new TextView(this);
-        title.setText("DOWNLOAD CENTER");
-        title.setTextSize(10.5f);
-        title.setTypeface(UiKit.BOLD);
-        title.setTextColor(AppTheme.textMuted());
-        title.setLetterSpacing(0.08f);
+        title.setText("Downloads");
+        title.setTextSize(14f);
+        title.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        title.setTextColor(AppTheme.text());
         headerRow.addView(title, new LinearLayout.LayoutParams(0, -2, 1.0f));
-        styleSectionLabel(title);
 
         downloadSummaryBadge = new TextView(this);
         downloadSummaryBadge.setText("0 Active");
@@ -3657,13 +3717,15 @@ public final class JellyarrActivity extends AppCompatActivity
         headerRow.addView(sp, new LinearLayout.LayoutParams(dp(8), 1));
 
         TextView btnHistoryDl = new TextView(this);
-        btnHistoryDl.setText("HISTORY");
-        btnHistoryDl.setTextSize(9.5f);
+        btnHistoryDl.setText("◷");
+        btnHistoryDl.setTextSize(18f);
+        btnHistoryDl.setContentDescription(I18n.tr("Download history"));
+        ViewCompat.setTooltipText(btnHistoryDl, I18n.tr("Download history"));
         btnHistoryDl.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
         btnHistoryDl.setTextColor(AppTheme.accent());
         btnHistoryDl.setGravity(Gravity.CENTER);
         btnHistoryDl.setBackground(createBorderedRoundedDrawable(AppTheme.accentContainer(), AppTheme.accent(), dp(1), dp(4)));
-        btnHistoryDl.setPadding(dp(8), dp(4), dp(8), dp(4));
+        btnHistoryDl.setPadding(dp(10), dp(3), dp(10), dp(3));
         btnHistoryDl.setClickable(true);
         btnHistoryDl.setFocusable(true);
         btnHistoryDl.setOnClickListener(v -> showTransmissionHistoryDialog());
@@ -3672,13 +3734,15 @@ public final class JellyarrActivity extends AppCompatActivity
         headerRow.addView(spHist, new LinearLayout.LayoutParams(dp(6), 1));
 
         TextView btnRefreshDl = new TextView(this);
-        btnRefreshDl.setText("REFRESH");
-        btnRefreshDl.setTextSize(9.5f);
+        btnRefreshDl.setText("↻");
+        btnRefreshDl.setTextSize(19f);
+        btnRefreshDl.setContentDescription(I18n.tr("Refresh downloads"));
+        ViewCompat.setTooltipText(btnRefreshDl, I18n.tr("Refresh downloads"));
         btnRefreshDl.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
         btnRefreshDl.setTextColor(AppTheme.text());
         btnRefreshDl.setGravity(Gravity.CENTER);
         btnRefreshDl.setBackground(createBorderedRoundedDrawable(AppTheme.outline(), Color.argb(40, 255, 255, 255), dp(1), dp(4)));
-        btnRefreshDl.setPadding(dp(8), dp(4), dp(8), dp(4));
+        btnRefreshDl.setPadding(dp(10), dp(3), dp(10), dp(3));
         btnRefreshDl.setClickable(true);
         btnRefreshDl.setFocusable(true);
         btnRefreshDl.setOnClickListener(v -> {
@@ -3691,13 +3755,15 @@ public final class JellyarrActivity extends AppCompatActivity
         headerRow.addView(spClear, new LinearLayout.LayoutParams(dp(6), 1));
 
         TextView btnClearDl = new TextView(this);
-        btnClearDl.setText("CLEAR");
-        btnClearDl.setTextSize(9.5f);
+        btnClearDl.setText("⋯");
+        btnClearDl.setTextSize(20f);
+        btnClearDl.setContentDescription(I18n.tr("Manage downloads"));
+        ViewCompat.setTooltipText(btnClearDl, I18n.tr("Manage downloads"));
         btnClearDl.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
         btnClearDl.setTextColor(AppTheme.danger());
         btnClearDl.setGravity(Gravity.CENTER);
         btnClearDl.setBackground(createBorderedRoundedDrawable(AppTheme.dangerContainer(), AppTheme.danger(), dp(1), dp(4)));
-        btnClearDl.setPadding(dp(8), dp(4), dp(8), dp(4));
+        btnClearDl.setPadding(dp(10), dp(3), dp(10), dp(3));
         btnClearDl.setClickable(true);
         btnClearDl.setFocusable(true);
         btnClearDl.setOnClickListener(v -> showClearDownloadsDialog());
@@ -3746,7 +3812,10 @@ public final class JellyarrActivity extends AppCompatActivity
                 hasActiveDownloads = (activeCount > 0);
 
                 if (downloadSummaryBadge != null) {
-                    downloadSummaryBadge.setText(activeCount + " Active / " + torrents.size() + " Total");
+                    // Keep the compact header badge legible on narrow screens; the full count
+                    // remains available to accessibility services.
+                    downloadSummaryBadge.setText(activeCount + "/" + torrents.size());
+                    downloadSummaryBadge.setContentDescription(I18n.tr(activeCount + " active downloads, " + torrents.size() + " total"));
                     downloadSummaryBadge.setTextColor(activeCount > 0 ? getSuccessColor() : AppTheme.textMuted());
                 }
                 if (homeDownloadsCountBadge != null) {
@@ -4744,7 +4813,8 @@ public final class JellyarrActivity extends AppCompatActivity
         item.setTag(tabIndex);
         item.setClickable(true);
         item.setFocusable(true);
-        item.setContentDescription(description);
+        item.setContentDescription(I18n.tr(description));
+        ViewCompat.setTooltipText(item, I18n.tr(description));
         ImageView icon = new ImageView(this);
         icon.setTag(isColorLogoRes(iconRes) ? "logo" : "icon");
         icon.setImageResource(iconRes);
@@ -5290,9 +5360,17 @@ public final class JellyarrActivity extends AppCompatActivity
         cardsHeader.setGravity(Gravity.CENTER_VERTICAL);
         cardsHeader.setPadding(0, dp(20), 0, 0);
 
+        ImageView cardsIcon = new ImageView(this);
+        cardsIcon.setImageResource(R.drawable.ic_services);
+        cardsIcon.setColorFilter(AppTheme.accent());
+        LinearLayout.LayoutParams cardsIconLp = new LinearLayout.LayoutParams(dp(18), dp(18));
+        cardsIconLp.setMarginEnd(dp(8));
+        cardsHeader.addView(cardsIcon, cardsIconLp);
         TextView cardsTitle = new TextView(this);
-        cardsTitle.setText("COMPANION SERVICES");
-        styleSectionLabel(cardsTitle);
+        cardsTitle.setText("Services");
+        cardsTitle.setTextSize(14f);
+        cardsTitle.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        cardsTitle.setTextColor(AppTheme.text());
         cardsHeader.addView(cardsTitle, new LinearLayout.LayoutParams(0, -2, 1.0f));
 
         header.addView(cardsHeader);
@@ -5629,6 +5707,9 @@ public final class JellyarrActivity extends AppCompatActivity
         top.setOrientation(LinearLayout.HORIZONTAL);
         top.setGravity(Gravity.CENTER_VERTICAL);
 
+        LinearLayout iconSurface = new LinearLayout(this);
+        iconSurface.setGravity(Gravity.CENTER);
+        iconSurface.setBackground(UiKit.shape(this, AppTheme.accentContainer(), AppTheme.outline(), dp(12)));
         ImageView iconView = new ImageView(this);
         iconView.setImageResource(getServiceIconRes(id));
         if (isColorLogoRes(getServiceIconRes(id))) {
@@ -5636,9 +5717,10 @@ public final class JellyarrActivity extends AppCompatActivity
         } else {
             iconView.setColorFilter(iconTintColor);
         }
-        LinearLayout.LayoutParams icLp = new LinearLayout.LayoutParams(dp(28), dp(28));
-        icLp.setMarginEnd(dp(10));
-        top.addView(iconView, icLp);
+        iconSurface.addView(iconView, new LinearLayout.LayoutParams(dp(25), dp(25)));
+        LinearLayout.LayoutParams icLp = new LinearLayout.LayoutParams(dp(42), dp(42));
+        icLp.setMarginEnd(dp(12));
+        top.addView(iconSurface, icLp);
 
         LinearLayout titleCol = new LinearLayout(this);
         titleCol.setOrientation(LinearLayout.VERTICAL);
@@ -9096,6 +9178,24 @@ public final class JellyarrActivity extends AppCompatActivity
         settingsMenu.addView(tv);
     }
 
+    private int settingsIconFor(String name) {
+        if ("Appearance".equals(name)) return R.drawable.ic_settings;
+        if ("Aurel app".equals(name)) return R.drawable.ic_aurel_mark;
+        if ("General & Startup".equals(name)) return R.drawable.ic_home;
+        if ("Automation".equals(name)) return R.drawable.ic_activity;
+        if ("Companion services".equals(name)) return R.drawable.ic_services;
+        if ("Playback & Streaming".equals(name)) return R.drawable.ic_service_jellyfin;
+        if ("Stremio & Nuvio".equals(name)) return R.drawable.ic_open_in_browser;
+        if ("Storage".equals(name)) return R.drawable.ic_storage;
+        if ("Permissions & Health".equals(name)) return R.drawable.ic_activity;
+        if ("Security & Identity".equals(name)) return R.drawable.ic_settings;
+        if ("Diagnostics".equals(name)) return R.drawable.ic_activity;
+        if ("Software Updates".equals(name)) return R.drawable.ic_restart;
+        if ("Backup & Restore".equals(name)) return R.drawable.ic_copy;
+        if ("About Jellyarr".equals(name)) return R.drawable.ic_aurel_mark;
+        return R.drawable.ic_settings;
+    }
+
     private void addSettingsMenuRow(final String name, String subtitle, final View sectionView) {
         settingsSectionViews.put(name, sectionView);
         UiStyle.styleAllSwitches(this, sectionView);
@@ -9106,6 +9206,17 @@ public final class JellyarrActivity extends AppCompatActivity
         row.setBackground(UiKit.pressable(this, AppTheme.card(), AppTheme.outline(), UiKit.R_CARD));
         row.setClickable(true);
         row.setFocusable(true);
+        ImageView sectionIcon = new ImageView(this);
+        sectionIcon.setImageResource(settingsIconFor(name));
+        sectionIcon.setColorFilter(AppTheme.onAccentContainer());
+        sectionIcon.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        sectionIcon.setPadding(dp(8), dp(8), dp(8), dp(8));
+        sectionIcon.setBackground(UiKit.shape(this, AppTheme.accentContainer(), AppTheme.outline(), 13));
+        sectionIcon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(40), dp(40));
+        iconLp.setMarginEnd(dp(12));
+        row.addView(sectionIcon, iconLp);
+
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         TextView t = UiKit.subtitle(this, name);
@@ -9227,16 +9338,28 @@ public final class JellyarrActivity extends AppCompatActivity
         LinearLayout section = new LinearLayout(this);
         section.setOrientation(LinearLayout.VERTICAL);
 
-        section.addView(createSettingsSectionHeader("JELLYARR STORAGE"));
+        section.addView(createSettingsSectionHeader("Storage"));
 
         LinearLayout card = createSettingsSectionCard();
 
+        LinearLayout storageTitleRow = new LinearLayout(this);
+        storageTitleRow.setOrientation(LinearLayout.HORIZONTAL);
+        storageTitleRow.setGravity(Gravity.CENTER_VERTICAL);
+        ImageView storageIcon = new ImageView(this);
+        storageIcon.setImageResource(R.drawable.ic_storage);
+        storageIcon.setColorFilter(AppTheme.accent());
+        storageIcon.setContentDescription(I18n.tr("Storage"));
+        LinearLayout.LayoutParams storageIconLp = new LinearLayout.LayoutParams(dp(22), dp(22));
+        storageIconLp.setMarginEnd(dp(10));
+        storageTitleRow.addView(storageIcon, storageIconLp);
+
         storageHeaderTitle = new TextView(this);
-        storageHeaderTitle.setText("Jellyarr Storage");
-        storageHeaderTitle.setTextSize(20f);
+        storageHeaderTitle.setText("Storage");
+        storageHeaderTitle.setTextSize(18f);
         storageHeaderTitle.setTypeface(UiKit.BOLD);
         storageHeaderTitle.setTextColor(AppTheme.text());
-        card.addView(storageHeaderTitle);
+        storageTitleRow.addView(storageHeaderTitle);
+        card.addView(storageTitleRow);
 
         storageHeaderSubtitle = new TextView(this);
         storageHeaderSubtitle.setText("Calculating storage breakdown...");
@@ -9268,16 +9391,16 @@ public final class JellyarrActivity extends AppCompatActivity
         actionRow.setOrientation(LinearLayout.HORIZONTAL);
         actionRow.setPadding(0, dp(6), 0, dp(2));
 
-        Button btnManage = createPixelButton("MANAGE STORAGE", AppTheme.inner(), AppTheme.text());
-        btnManage.setTextSize(10f);
+        Button btnManage = createPixelButton("Manage", AppTheme.inner(), AppTheme.text());
+        btnManage.setTextSize(11f);
         btnManage.setOnClickListener(v -> startActivity(new Intent(this, JellyfinStorageActivity.class)));
         actionRow.addView(btnManage, new LinearLayout.LayoutParams(0, dp(36), 1.0f));
 
         View aSpacer = new View(this);
         actionRow.addView(aSpacer, new LinearLayout.LayoutParams(dp(8), 1));
 
-        Button btnClear = createPixelButton("CLEAR CACHE", AppTheme.dangerContainer(), AppTheme.danger());
-        btnClear.setTextSize(10f);
+        Button btnClear = createPixelButton("Clear cache", AppTheme.dangerContainer(), AppTheme.danger());
+        btnClear.setTextSize(11f);
         btnClear.setOnClickListener(v -> showClearCacheConfirmation());
         actionRow.addView(btnClear, new LinearLayout.LayoutParams(0, dp(36), 1.0f));
 
@@ -11093,15 +11216,26 @@ public final class JellyarrActivity extends AppCompatActivity
     private View buildDiagnosticsSection() {
         LinearLayout section = new LinearLayout(this);
         section.setOrientation(LinearLayout.VERTICAL);
-        section.addView(createSettingsSectionHeader("DIAGNOSTICS CENTRE"));
+        section.addView(createSettingsSectionHeader("Diagnostics"));
 
         LinearLayout card = createSettingsSectionCard();
+        LinearLayout diagTitleRow = new LinearLayout(this);
+        diagTitleRow.setOrientation(LinearLayout.HORIZONTAL);
+        diagTitleRow.setGravity(Gravity.CENTER_VERTICAL);
+        ImageView diagIcon = new ImageView(this);
+        diagIcon.setImageResource(R.drawable.ic_activity);
+        diagIcon.setColorFilter(AppTheme.accent());
+        diagIcon.setContentDescription(I18n.tr("Diagnostics"));
+        LinearLayout.LayoutParams diagIconLp = new LinearLayout.LayoutParams(dp(22), dp(22));
+        diagIconLp.setMarginEnd(dp(10));
+        diagTitleRow.addView(diagIcon, diagIconLp);
         TextView diagTitle = new TextView(this);
-        diagTitle.setText("System & Port Diagnostics");
+        diagTitle.setText("System diagnostics");
         diagTitle.setTextSize(15f);
         diagTitle.setTypeface(UiKit.BOLD);
         diagTitle.setTextColor(AppTheme.text());
-        card.addView(diagTitle);
+        diagTitleRow.addView(diagTitle);
+        card.addView(diagTitleRow);
 
         TextView diagSub = new TextView(this);
         diagSub.setText("Audit companion service ports (collisions / zombies), device ABI compatibility, and disk headroom.");
@@ -11110,8 +11244,8 @@ public final class JellyarrActivity extends AppCompatActivity
         diagSub.setPadding(0, dp(2), 0, dp(12));
         card.addView(diagSub);
 
-        Button btnRunDiag = createPixelButton("RUN DIAGNOSTICS", AppTheme.inner(), AppTheme.accent());
-        btnRunDiag.setTextSize(10.5f);
+        Button btnRunDiag = createPixelButton("Run checks", AppTheme.inner(), AppTheme.accent());
+        btnRunDiag.setTextSize(11f);
         btnRunDiag.setOnClickListener(v -> showDiagnosticsModal());
         card.addView(btnRunDiag, new LinearLayout.LayoutParams(-1, dp(40)));
 
