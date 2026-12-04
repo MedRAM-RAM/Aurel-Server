@@ -28,7 +28,11 @@ class ServerService : Service() {
             .setSmallIcon(android.R.drawable.stat_notify_sync)
             .setOngoing(true).build())
         val action = intent?.action
+        val servicePrefs = getSharedPreferences("aurel_service_state", MODE_PRIVATE)
         val stoppingApi = action == ACTION_STOP_API
+        if (action == ACTION_START_API) servicePrefs.edit().putBoolean("api_enabled", true).apply()
+        if (stoppingApi) servicePrefs.edit().putBoolean("api_enabled", false).apply()
+        val shouldRunApi = servicePrefs.getBoolean("api_enabled", false)
         val downloadAction = action == ACTION_DOWNLOAD_ENQUEUE ||
             action == ACTION_DOWNLOAD_START || action == ACTION_DOWNLOAD_PAUSE || action == ACTION_DOWNLOAD_RETRY
         if (downloads == null) downloads = DownloadEngine(filesDir) {
@@ -39,7 +43,7 @@ class ServerService : Service() {
                 }
             }
         }
-        if (!stoppingApi && !downloadAction && api == null) {
+        if (!stoppingApi && shouldRunApi && api == null) {
             runCatching {
                 val settings = ServerSettings(this)
                 ApiServer(settings.port, settings.token, AtomicMediaRequestStore(filesDir)).also { it.start() }
@@ -80,6 +84,7 @@ class ServerService : Service() {
     }
 
     companion object {
+        const val ACTION_START_API = "com.aurel.server.action.START_API"
         const val ACTION_STOP_API = "com.aurel.server.action.STOP_API"
         const val ACTION_DOWNLOAD_ENQUEUE = "com.aurel.server.action.DOWNLOAD_ENQUEUE"
         const val ACTION_DOWNLOAD_START = "com.aurel.server.action.DOWNLOAD_START"
