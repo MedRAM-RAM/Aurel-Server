@@ -2,11 +2,13 @@ package com.aurel.server.download
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.net.InetAddress
 import java.net.ServerSocket
+import java.util.concurrent.atomic.AtomicBoolean
 
 class DownloadEngineTest {
     @Rule @JvmField val temporary = TemporaryFolder()
@@ -32,7 +34,8 @@ class DownloadEngineTest {
             }
         }.apply { isDaemon = true; start() }
 
-        val engine = DownloadEngine(temporary.root)
+        val idle = AtomicBoolean(false)
+        val engine = DownloadEngine(temporary.root, onIdle = { idle.set(true) })
         try {
             val job = engine.enqueue("http://127.0.0.1:${server.localPort}/file", "sample.bin")
             val store = AtomicJsonDownloadStore(temporary.root)
@@ -43,6 +46,9 @@ class DownloadEngineTest {
                 if (saved?.status == DownloadStatus.COMPLETED || saved?.status == DownloadStatus.FAILED) break
                 Thread.sleep(50)
             }
+            val idleDeadline = System.currentTimeMillis() + 2_000
+            while (!idle.get() && System.currentTimeMillis() < idleDeadline) Thread.sleep(20)
+            assertTrue(idle.get())
             assertEquals(DownloadStatus.COMPLETED, saved?.status)
             assertEquals(payload.size.toLong(), saved?.bytesDownloaded)
             assertArrayEquals(payload, java.io.File(temporary.root, "downloads/sample.bin").readBytes())
