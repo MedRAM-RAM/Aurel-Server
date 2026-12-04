@@ -74,7 +74,7 @@ class ApiServerTest {
             contentType(ContentType.Application.Json)
             setBody("""{"title":"  Arrival  ","type":"movie"}""")
         }
-        assertEquals(HttpStatusCode.Created, created.status)
+        assertEquals("Create response: ${created.status} ${created.bodyAsText()}", HttpStatusCode.Created, created.status)
         assertTrue(created.bodyAsText().contains("\"title\":\"Arrival\""))
 
         val listed = client.get("/api/v1/media/requests") {
@@ -94,6 +94,6 @@ class ApiServerTest {
             setBody("""{"title":"Arrival","type":"book"}""")
         }
 
-        assertEquals(HttpStatusCode.BadRequest, response.status)
+        assertEquals("Invalid request response: ${response.status} ${response.bodyAsText()}", HttpStatusCode.BadRequest, response.status)
     }
 }
