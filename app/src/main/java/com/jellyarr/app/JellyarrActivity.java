@@ -2099,7 +2099,18 @@ public final class JellyarrActivity extends AppCompatActivity
 
         // Primary server status card. Its live views are still updated by the existing controller.
         LinearLayout overviewCard = UiKit.card(this);
-        overviewCard.addView(UiKit.overline(this, "SERVER STATUS"));
+        LinearLayout overviewHeading = UiKit.row(this);
+        overviewHeading.setGravity(Gravity.CENTER_VERTICAL);
+        ImageView overviewIcon = new ImageView(this);
+        overviewIcon.setImageResource(R.drawable.ic_home);
+        overviewIcon.setColorFilter(AppTheme.accent());
+        LinearLayout.LayoutParams overviewIconLp = new LinearLayout.LayoutParams(dp(20), dp(20));
+        overviewIconLp.setMarginEnd(dp(9));
+        overviewHeading.addView(overviewIcon, overviewIconLp);
+        TextView overviewTitle = UiKit.title(this, "Server status");
+        overviewTitle.setTextSize(14f);
+        overviewHeading.addView(overviewTitle, new LinearLayout.LayoutParams(0, -2, 1f));
+        overviewCard.addView(overviewHeading);
         overviewCard.addView(buildServerHeroSection());
         TextView overviewHint = UiKit.caption(this,
                 "Live status and uptime update automatically while the server is running.");
@@ -3442,11 +3453,18 @@ public final class JellyarrActivity extends AppCompatActivity
         headerRow.setOrientation(LinearLayout.HORIZONTAL);
         headerRow.setGravity(Gravity.CENTER_VERTICAL);
 
+        ImageView downloadsIcon = new ImageView(this);
+        downloadsIcon.setImageResource(R.drawable.ic_downloads);
+        downloadsIcon.setColorFilter(AppTheme.accent());
+        LinearLayout.LayoutParams downloadsIconLp = new LinearLayout.LayoutParams(dp(18), dp(18));
+        downloadsIconLp.setMarginEnd(dp(8));
+        headerRow.addView(downloadsIcon, downloadsIconLp);
+
         TextView title = new TextView(this);
-        title.setText("ACTIVE DOWNLOADS");
-        title.setTextSize(11);
-        title.setTypeface(UiKit.BOLD);
-        title.setTextColor(getSecondaryTextColor());
+        title.setText("Downloads");
+        title.setTextSize(14);
+        title.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        title.setTextColor(getPrimaryTextColor());
         headerRow.addView(title, new LinearLayout.LayoutParams(0, -2, 1.0f));
 
         homeDownloadsCountBadge = new TextView(this);
