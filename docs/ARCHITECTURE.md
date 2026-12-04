@@ -52,6 +52,7 @@ Explicitly out of scope:
 - Treat remote metadata, stream URLs, torrent metadata and output paths as untrusted input.
 - Bound response bodies, transfer sizes, timeouts and logs.
 - Current Android baseline: minSdk 26, compileSdk 35, targetSdk 35. Do not lower targetSdk to enable bundled runtime execution.
+- Android 15+ limits `dataSync` foreground services for target-35 apps to six hours in a 24-hour period. `ServerService.onTimeout()` stops cleanly and lets active transfers recover as PAUSED. Before claiming always-on behavior on Android 15/16, split the long-lived local API server from transfer execution and move transfers to an appropriate user-initiated data-transfer/background-work API.
 
 ## Current implementation baseline
 
