@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import com.aurel.server.R
+import com.aurel.server.storage.AtomicMediaRequestStore
 
 class ServerService : Service() {
     private var api: ApiServer? = null
@@ -21,7 +22,7 @@ class ServerService : Service() {
             .setOngoing(true).build())
         if (api == null) {
             val settings = ServerSettings(this)
-            api = ApiServer(settings.port, settings.token).also { it.start() }
+            api = ApiServer(settings.port, settings.token, AtomicMediaRequestStore(filesDir)).also { it.start() }
         }
         return START_STICKY
     }
