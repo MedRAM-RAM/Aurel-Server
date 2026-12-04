@@ -27,10 +27,10 @@ class ServerService : Service() {
             .setContentText("Aurel background service is active")
             .setSmallIcon(android.R.drawable.stat_notify_sync)
             .setOngoing(true).build())
-        val stoppingApi = intent?.action == ACTION_STOP_API
-        val downloadAction = intent?.action in setOf(
-            ACTION_DOWNLOAD_ENQUEUE, ACTION_DOWNLOAD_START, ACTION_DOWNLOAD_PAUSE, ACTION_DOWNLOAD_RETRY
-        )
+        val action = intent?.action
+        val stoppingApi = action == ACTION_STOP_API
+        val downloadAction = action == ACTION_DOWNLOAD_ENQUEUE ||
+            action == ACTION_DOWNLOAD_START || action == ACTION_DOWNLOAD_PAUSE || action == ACTION_DOWNLOAD_RETRY
         if (downloads == null) downloads = DownloadEngine(filesDir) {
             val completedStartId = latestStartId
             Handler(Looper.getMainLooper()).post {
@@ -55,7 +55,7 @@ class ServerService : Service() {
             }
         }
         val engine = downloads
-        when (intent?.action) {
+        when (action) {
             ACTION_DOWNLOAD_ENQUEUE -> {
                 val url = intent.getStringExtra(EXTRA_DOWNLOAD_URL).orEmpty()
                 val name = intent.getStringExtra(EXTRA_DOWNLOAD_NAME).orEmpty()
