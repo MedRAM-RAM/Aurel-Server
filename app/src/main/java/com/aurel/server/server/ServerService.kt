@@ -24,8 +24,11 @@ class ServerService : Service() {
             .setSmallIcon(android.R.drawable.stat_notify_sync)
             .setOngoing(true).build())
         if (api == null) {
-            val settings = ServerSettings(this)
-            api = ApiServer(settings.port, settings.token, AtomicMediaRequestStore(filesDir)).also { it.start() }
+            runCatching {
+                val settings = ServerSettings(this)
+                ApiServer(settings.port, settings.token, AtomicMediaRequestStore(filesDir)).also { it.start() }
+            }.onSuccess { api = it }
+                .onFailure { error -> Toast.makeText(this, "Control API could not start: " + (error.message ?: "unknown error"), Toast.LENGTH_LONG).show() }
         }
         if (downloads == null) downloads = DownloadEngine(filesDir)
         val engine = downloads
