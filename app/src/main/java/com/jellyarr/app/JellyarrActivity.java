@@ -3717,13 +3717,15 @@ public final class JellyarrActivity extends AppCompatActivity
         headerRow.addView(sp, new LinearLayout.LayoutParams(dp(8), 1));
 
         TextView btnHistoryDl = new TextView(this);
-        btnHistoryDl.setText("HISTORY");
-        btnHistoryDl.setTextSize(9.5f);
+        btnHistoryDl.setText("◷");
+        btnHistoryDl.setTextSize(18f);
+        btnHistoryDl.setContentDescription(I18n.tr("Download history"));
+        ViewCompat.setTooltipText(btnHistoryDl, I18n.tr("Download history"));
         btnHistoryDl.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
         btnHistoryDl.setTextColor(AppTheme.accent());
         btnHistoryDl.setGravity(Gravity.CENTER);
         btnHistoryDl.setBackground(createBorderedRoundedDrawable(AppTheme.accentContainer(), AppTheme.accent(), dp(1), dp(4)));
-        btnHistoryDl.setPadding(dp(8), dp(4), dp(8), dp(4));
+        btnHistoryDl.setPadding(dp(10), dp(3), dp(10), dp(3));
         btnHistoryDl.setClickable(true);
         btnHistoryDl.setFocusable(true);
         btnHistoryDl.setOnClickListener(v -> showTransmissionHistoryDialog());
@@ -3732,13 +3734,15 @@ public final class JellyarrActivity extends AppCompatActivity
         headerRow.addView(spHist, new LinearLayout.LayoutParams(dp(6), 1));
 
         TextView btnRefreshDl = new TextView(this);
-        btnRefreshDl.setText("REFRESH");
-        btnRefreshDl.setTextSize(9.5f);
+        btnRefreshDl.setText("↻");
+        btnRefreshDl.setTextSize(19f);
+        btnRefreshDl.setContentDescription(I18n.tr("Refresh downloads"));
+        ViewCompat.setTooltipText(btnRefreshDl, I18n.tr("Refresh downloads"));
         btnRefreshDl.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
         btnRefreshDl.setTextColor(AppTheme.text());
         btnRefreshDl.setGravity(Gravity.CENTER);
         btnRefreshDl.setBackground(createBorderedRoundedDrawable(AppTheme.outline(), Color.argb(40, 255, 255, 255), dp(1), dp(4)));
-        btnRefreshDl.setPadding(dp(8), dp(4), dp(8), dp(4));
+        btnRefreshDl.setPadding(dp(10), dp(3), dp(10), dp(3));
         btnRefreshDl.setClickable(true);
         btnRefreshDl.setFocusable(true);
         btnRefreshDl.setOnClickListener(v -> {
@@ -3751,13 +3755,15 @@ public final class JellyarrActivity extends AppCompatActivity
         headerRow.addView(spClear, new LinearLayout.LayoutParams(dp(6), 1));
 
         TextView btnClearDl = new TextView(this);
-        btnClearDl.setText("CLEAR");
-        btnClearDl.setTextSize(9.5f);
+        btnClearDl.setText("⋯");
+        btnClearDl.setTextSize(20f);
+        btnClearDl.setContentDescription(I18n.tr("Manage downloads"));
+        ViewCompat.setTooltipText(btnClearDl, I18n.tr("Manage downloads"));
         btnClearDl.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
         btnClearDl.setTextColor(AppTheme.danger());
         btnClearDl.setGravity(Gravity.CENTER);
         btnClearDl.setBackground(createBorderedRoundedDrawable(AppTheme.dangerContainer(), AppTheme.danger(), dp(1), dp(4)));
-        btnClearDl.setPadding(dp(8), dp(4), dp(8), dp(4));
+        btnClearDl.setPadding(dp(10), dp(3), dp(10), dp(3));
         btnClearDl.setClickable(true);
         btnClearDl.setFocusable(true);
         btnClearDl.setOnClickListener(v -> showClearDownloadsDialog());
@@ -9328,16 +9334,28 @@ public final class JellyarrActivity extends AppCompatActivity
         LinearLayout section = new LinearLayout(this);
         section.setOrientation(LinearLayout.VERTICAL);
 
-        section.addView(createSettingsSectionHeader("JELLYARR STORAGE"));
+        section.addView(createSettingsSectionHeader("Storage"));
 
         LinearLayout card = createSettingsSectionCard();
 
+        LinearLayout storageTitleRow = new LinearLayout(this);
+        storageTitleRow.setOrientation(LinearLayout.HORIZONTAL);
+        storageTitleRow.setGravity(Gravity.CENTER_VERTICAL);
+        ImageView storageIcon = new ImageView(this);
+        storageIcon.setImageResource(R.drawable.ic_storage);
+        storageIcon.setColorFilter(AppTheme.accent());
+        storageIcon.setContentDescription(I18n.tr("Storage"));
+        LinearLayout.LayoutParams storageIconLp = new LinearLayout.LayoutParams(dp(22), dp(22));
+        storageIconLp.setMarginEnd(dp(10));
+        storageTitleRow.addView(storageIcon, storageIconLp);
+
         storageHeaderTitle = new TextView(this);
-        storageHeaderTitle.setText("Jellyarr Storage");
-        storageHeaderTitle.setTextSize(20f);
+        storageHeaderTitle.setText("Storage");
+        storageHeaderTitle.setTextSize(18f);
         storageHeaderTitle.setTypeface(UiKit.BOLD);
         storageHeaderTitle.setTextColor(AppTheme.text());
-        card.addView(storageHeaderTitle);
+        storageTitleRow.addView(storageHeaderTitle);
+        card.addView(storageTitleRow);
 
         storageHeaderSubtitle = new TextView(this);
         storageHeaderSubtitle.setText("Calculating storage breakdown...");
@@ -9369,16 +9387,16 @@ public final class JellyarrActivity extends AppCompatActivity
         actionRow.setOrientation(LinearLayout.HORIZONTAL);
         actionRow.setPadding(0, dp(6), 0, dp(2));
 
-        Button btnManage = createPixelButton("MANAGE STORAGE", AppTheme.inner(), AppTheme.text());
-        btnManage.setTextSize(10f);
+        Button btnManage = createPixelButton("Manage", AppTheme.inner(), AppTheme.text());
+        btnManage.setTextSize(11f);
         btnManage.setOnClickListener(v -> startActivity(new Intent(this, JellyfinStorageActivity.class)));
         actionRow.addView(btnManage, new LinearLayout.LayoutParams(0, dp(36), 1.0f));
 
         View aSpacer = new View(this);
         actionRow.addView(aSpacer, new LinearLayout.LayoutParams(dp(8), 1));
 
-        Button btnClear = createPixelButton("CLEAR CACHE", AppTheme.dangerContainer(), AppTheme.danger());
-        btnClear.setTextSize(10f);
+        Button btnClear = createPixelButton("Clear cache", AppTheme.dangerContainer(), AppTheme.danger());
+        btnClear.setTextSize(11f);
         btnClear.setOnClickListener(v -> showClearCacheConfirmation());
         actionRow.addView(btnClear, new LinearLayout.LayoutParams(0, dp(36), 1.0f));
 
@@ -11194,15 +11212,26 @@ public final class JellyarrActivity extends AppCompatActivity
     private View buildDiagnosticsSection() {
         LinearLayout section = new LinearLayout(this);
         section.setOrientation(LinearLayout.VERTICAL);
-        section.addView(createSettingsSectionHeader("DIAGNOSTICS CENTRE"));
+        section.addView(createSettingsSectionHeader("Diagnostics"));
 
         LinearLayout card = createSettingsSectionCard();
+        LinearLayout diagTitleRow = new LinearLayout(this);
+        diagTitleRow.setOrientation(LinearLayout.HORIZONTAL);
+        diagTitleRow.setGravity(Gravity.CENTER_VERTICAL);
+        ImageView diagIcon = new ImageView(this);
+        diagIcon.setImageResource(R.drawable.ic_activity);
+        diagIcon.setColorFilter(AppTheme.accent());
+        diagIcon.setContentDescription(I18n.tr("Diagnostics"));
+        LinearLayout.LayoutParams diagIconLp = new LinearLayout.LayoutParams(dp(22), dp(22));
+        diagIconLp.setMarginEnd(dp(10));
+        diagTitleRow.addView(diagIcon, diagIconLp);
         TextView diagTitle = new TextView(this);
-        diagTitle.setText("System & Port Diagnostics");
+        diagTitle.setText("System diagnostics");
         diagTitle.setTextSize(15f);
         diagTitle.setTypeface(UiKit.BOLD);
         diagTitle.setTextColor(AppTheme.text());
-        card.addView(diagTitle);
+        diagTitleRow.addView(diagTitle);
+        card.addView(diagTitleRow);
 
         TextView diagSub = new TextView(this);
         diagSub.setText("Audit companion service ports (collisions / zombies), device ABI compatibility, and disk headroom.");
@@ -11211,8 +11240,8 @@ public final class JellyarrActivity extends AppCompatActivity
         diagSub.setPadding(0, dp(2), 0, dp(12));
         card.addView(diagSub);
 
-        Button btnRunDiag = createPixelButton("RUN DIAGNOSTICS", AppTheme.inner(), AppTheme.accent());
-        btnRunDiag.setTextSize(10.5f);
+        Button btnRunDiag = createPixelButton("Run checks", AppTheme.inner(), AppTheme.accent());
+        btnRunDiag.setTextSize(11f);
         btnRunDiag.setOnClickListener(v -> showDiagnosticsModal());
         card.addView(btnRunDiag, new LinearLayout.LayoutParams(-1, dp(40)));
 
