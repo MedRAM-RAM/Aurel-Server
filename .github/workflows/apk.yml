@@ -31,7 +31,7 @@ jobs:
       - name: Read version from app/build.gradle
         run: |
           CODE=$(grep -m1 -E '^[[:space:]]*versionCode[[:space:]]+[0-9]+' app/build.gradle | awk '{print $2}')
-          NAME=$(grep -m1 -E '^[[:space:]]*versionName[[:space:]]+"' app/build.gradle | sed -E 's/.*versionName[[:space:]]+"([^"]+)".*/\\1/')
+          NAME=$(grep -m1 -E '^[[:space:]]*versionName[[:space:]]+"' app/build.gradle | sed -E 's/.*versionName[[:space:]]+"([^"]+)".*/\1/')
           test -n "$CODE" && test -n "$NAME"
           echo "JELLYARR_VERSION_CODE=$CODE" >> "$GITHUB_ENV"
           echo "JELLYARR_VERSION_NAME=$NAME" >> "$GITHUB_ENV"
