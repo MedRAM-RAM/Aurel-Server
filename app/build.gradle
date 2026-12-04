@@ -27,6 +27,7 @@ android {
     testOptions { unitTests.returnDefaultValues = true }
 }
 dependencies {
+    implementation 'androidx.activity:activity-ktx:1.10.1'
     implementation 'androidx.core:core-ktx:1.15.0'
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.1'
     implementation 'io.ktor:ktor-server-core-jvm:3.1.3'
