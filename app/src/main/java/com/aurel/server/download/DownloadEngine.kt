@@ -12,6 +12,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 class DownloadEngine(
     filesDirectory: File,
     maxBytes: Long = 100L * 1024L * 1024L * 1024L,
+    private val onIdle: () -> Unit = {},
 ) {
     private val store: DownloadStore = AtomicJsonDownloadStore(filesDirectory)
     private val worker = HttpDownloadWorker(
@@ -118,6 +119,7 @@ class DownloadEngine(
             }
         } finally {
             pauseRequests.remove(id, pause)
+            if (!hasPendingWork()) onIdle()
         }
     }
 
