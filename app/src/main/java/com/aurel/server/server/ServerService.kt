@@ -17,8 +17,10 @@ import com.aurel.server.download.DownloadEngine
 class ServerService : Service() {
     private var api: ApiServer? = null
     private var downloads: DownloadEngine? = null
+    @Volatile private var latestStartId: Int = 0
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        latestStartId = startId
         createChannel()
         startForeground(8787, NotificationCompat.Builder(this, "aurel_server")
             .setContentTitle("Aurel Server")
@@ -27,8 +29,11 @@ class ServerService : Service() {
             .setOngoing(true).build())
         val stoppingApi = intent?.action == ACTION_STOP_API
         if (downloads == null) downloads = DownloadEngine(filesDir) {
+            val completedStartId = latestStartId
             Handler(Looper.getMainLooper()).post {
-                if (api == null && downloads?.hasPendingWork() != true) stopSelf()
+                if (latestStartId == completedStartId && api == null && downloads?.hasPendingWork() != true) {
+                    stopSelfResult(completedStartId)
+                }
             }
         }
         if (!stoppingApi && api == null) {
