@@ -27,7 +27,7 @@ object TorrentInputParser {
                 item = validateUri(item)
             }
 
-            val key = item.toLowerCase(Locale.ROOT)
+            val key = deduplicationKey(item)
             if (!unique.containsKey(key)) unique[key] = item
         }
 
@@ -58,6 +58,27 @@ object TorrentInputParser {
             }
             else -> throw invalidInput()
         }
+    }
+
+    private fun deduplicationKey(value: String): String {
+        val uri = URI(value)
+        if (uri.scheme.equals("magnet", ignoreCase = true)) {
+            val query = uri.rawQuery.orEmpty()
+            val btih = btihMagnet.find(query)?.groupValues?.get(1)
+            if (btih != null) return "btih:" + btih.toLowerCase(Locale.ROOT)
+            val btmh = btmhMagnet.find(query)?.groupValues?.get(1)
+            if (btmh != null) return "btmh:" + btmh.toLowerCase(Locale.ROOT)
+        }
+
+        // DNS names and schemes are case-insensitive; URL paths and query values are not.
+        return listOf(
+            uri.scheme.toLowerCase(Locale.ROOT),
+            uri.host.toLowerCase(Locale.ROOT),
+            uri.port.toString(),
+            uri.rawPath.orEmpty(),
+            uri.rawQuery.orEmpty(),
+            uri.rawFragment.orEmpty()
+        ).joinToString("|")
     }
 
     private fun invalidInput() =

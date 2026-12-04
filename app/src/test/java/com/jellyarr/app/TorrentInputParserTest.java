@@ -37,6 +37,12 @@ public class TorrentInputParserTest {
     }
 
     @Test
+    public void doesNotCollapseCaseSensitiveUrlPaths() {
+        assertEquals(2, TorrentInputParser.parseLines(
+                "https://example.org/Movie.torrent\\nhttps://example.org/movie.torrent").size());
+    }
+
+    @Test
     public void rejectsMalformedHashesAndUnsupportedSchemes() {
         assertThrows(IllegalArgumentException.class, () -> TorrentInputParser.parseLines("not-a-hash"));
         assertThrows(IllegalArgumentException.class, () -> TorrentInputParser.parseLines("ftp://example.org/file.torrent"));
