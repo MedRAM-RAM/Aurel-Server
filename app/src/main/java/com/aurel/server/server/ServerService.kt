@@ -24,7 +24,7 @@ class ServerService : Service() {
         createChannel()
         startForeground(8787, NotificationCompat.Builder(this, "aurel_server")
             .setContentTitle("Aurel Server")
-            .setContentText("Server runtime is active")
+            .setContentText("Aurel background service is active")
             .setSmallIcon(android.R.drawable.stat_notify_sync)
             .setOngoing(true).build())
         val stoppingApi = intent?.action == ACTION_STOP_API
