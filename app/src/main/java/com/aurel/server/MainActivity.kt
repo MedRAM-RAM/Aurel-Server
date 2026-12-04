@@ -840,7 +840,7 @@ class MainActivity : ComponentActivity() {
                 apiReachable = reachable
                 serverRequested = reachable
                 getPreferences(MODE_PRIVATE).edit().putBoolean("server_requested", reachable).apply()
-                render()
+                if (tab == 0) render()
             }
         }.start()
     }
