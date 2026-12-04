@@ -554,13 +554,6 @@ public final class LibraryTabView {
         noteLp.topMargin = dp(10);
         content.addView(note, noteLp);
 
-        Button openDownloads = UiKit.outline(act, tr("Open downloads"), v -> {
-            // The dedicated Transmission tab remains the source of truth for queue controls.
-            toast(tr("Open the Downloads tab to monitor progress and manage torrents."));
-        });
-        LinearLayout.LayoutParams actionLp = new LinearLayout.LayoutParams(-1, -2);
-        actionLp.topMargin = dp(10);
-        content.addView(openDownloads, actionLp);
     }
 
     // ================================================================== browse
