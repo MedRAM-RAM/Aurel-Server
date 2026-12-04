@@ -1170,23 +1170,23 @@ public final class JellyarrActivity extends AppCompatActivity
         ImageView icon = new ImageView(this);
         icon.setTag("icon");
         icon.setImageResource(iconRes);
-        FrameLayout.LayoutParams iconParams = new FrameLayout.LayoutParams(dp(22), dp(22));
+        FrameLayout.LayoutParams iconParams = new FrameLayout.LayoutParams(dp(24), dp(24));
         iconParams.gravity = Gravity.CENTER;
         pill.addView(icon, iconParams);
-        tab.addView(pill, new LinearLayout.LayoutParams(dp(52), dp(30)));
+        // Aurora / Neon Glass: icon-first navigation keeps the bar quiet and spacious.
+        tab.addView(pill, new LinearLayout.LayoutParams(dp(48), dp(42)));
 
         TextView labelView = new TextView(this);
         labelView.setTag("label");
         labelView.setText(label);
-        labelView.setTextSize(11f);
+        labelView.setTextSize(10f);
         labelView.setGravity(Gravity.CENTER);
         labelView.setSingleLine(true);
         labelView.setEllipsize(android.text.TextUtils.TruncateAt.END);
         labelView.setIncludeFontPadding(false);
         labelView.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.topMargin = dp(4);
-        tab.addView(labelView, lp);
+        labelView.setVisibility(View.GONE); // Full labels remain available to TalkBack via contentDescription.
+        tab.setTooltipText(I18n.tr(label));
 
         parent.addView(tab, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
     }
@@ -2150,20 +2150,36 @@ public final class JellyarrActivity extends AppCompatActivity
         return root;
     }
 
-    /** Compact section heading for the redesigned dashboard (keeps hierarchy below the page title). */
+    /** Icon-led compact divider: visual grouping without stacking large headings and subtitles. */
     private View buildDashboardSectionHeader(String title, String subtitle) {
-        LinearLayout block = UiKit.column(this);
+        LinearLayout block = new LinearLayout(this);
+        block.setOrientation(LinearLayout.HORIZONTAL);
+        block.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.topMargin = dp(8);
-        lp.bottomMargin = dp(8);
+        lp.topMargin = dp(12);
+        lp.bottomMargin = dp(6);
         block.setLayoutParams(lp);
+
+        int iconRes = R.drawable.ic_activity;
+        String key = title == null ? "" : title.toLowerCase(java.util.Locale.ROOT);
+        if (key.contains("service")) iconRes = R.drawable.ic_services;
+        else if (key.contains("download")) iconRes = R.drawable.ic_downloads;
+        else if (key.contains("connect")) iconRes = R.drawable.ic_open_in_browser;
+        else if (key.contains("storage") || key.contains("playback")) iconRes = R.drawable.ic_storage;
+        else if (key.contains("overview") || key.contains("server")) iconRes = R.drawable.ic_home;
+
+        ImageView mark = new ImageView(this);
+        mark.setImageResource(iconRes);
+        mark.setColorFilter(AppTheme.accent());
+        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(17), dp(17));
+        iconLp.setMarginEnd(dp(8));
+        block.addView(mark, iconLp);
+
         TextView heading = UiKit.title(this, title);
-        block.addView(heading);
-        if (subtitle != null && !subtitle.isEmpty()) {
-            TextView detail = UiKit.caption(this, subtitle);
-            detail.setPadding(0, dp(3), 0, 0);
-            block.addView(detail);
-        }
+        heading.setTextSize(14f);
+        heading.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        block.addView(heading, new LinearLayout.LayoutParams(0, -2, 1f));
+        // Supporting copy is intentionally omitted here; details belong inside each card.
         return block;
     }
 
