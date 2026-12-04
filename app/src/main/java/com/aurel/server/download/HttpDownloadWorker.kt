@@ -50,10 +50,17 @@ class HttpDownloadWorker(
         require(job.status == DownloadStatus.DOWNLOADING) { "Job must be active before transfer" }
         require(isUuid(job.id)) { "Invalid download ID" }
         require(isSafeFileName(job.fileName)) { "Invalid output file name" }
+        require(job.requestHeaders.keys.none { it.equals("Range", true) || it.equals("Accept-Encoding", true) }) {
+            "Download worker controls Range and Accept-Encoding headers"
+        }
 
         val stagingRoot = ensureDirectory(stagingDirectory)
         val destinationRoot = ensureDirectory(destinationDirectory)
-        val partial = File(stagingRoot, "${job.id}.part").canonicalFile
+        val rawPartial = File(stagingRoot, "${job.id}.part")
+        if (rawPartial.exists() && rawPartial.canonicalFile != rawPartial.absoluteFile.canonicalFile) {
+            throw DownloadTransferException("unsafe_staging_path")
+        }
+        val partial = rawPartial.canonicalFile
         val destination = File(destinationRoot, job.fileName).canonicalFile
         require(partial.parentFile == stagingRoot.canonicalFile) { "Invalid staging path" }
         require(destination.parentFile == destinationRoot.canonicalFile) { "Invalid destination path" }
@@ -85,20 +92,26 @@ class HttpDownloadWorker(
 
             val append: Boolean
             val totalBytes: Long?
+            val expectedResponseBytes: Long?
             if (status == HttpURLConnection.HTTP_PARTIAL) {
                 val range = parseContentRange(connection.getHeaderField("Content-Range"))
                     ?: throw DownloadTransferException("invalid_content_range", status)
                 if (range.first != offset) throw DownloadTransferException("range_offset_mismatch", status)
-                append = offset > 0L
-                totalBytes = range.third
-                if (totalBytes != null && totalBytes > maxBytes) {
-                    throw DownloadTransferException("size_limit_exceeded", status)
+                val total = range.third
+                    ?: throw DownloadTransferException("unknown_content_range_total", status)
+                if (range.second != total - 1L) {
+                    throw DownloadTransferException("incomplete_content_range", status)
                 }
+                append = offset > 0L
+                totalBytes = total
+                expectedResponseBytes = range.second - range.first + 1L
+                if (total > maxBytes) throw DownloadTransferException("size_limit_exceeded", status)
             } else {
                 // A server that ignores Range gets a clean restart, never an append.
                 append = false
                 totalBytes = connection.getHeaderFieldLong("Content-Length", -1L)
                     .takeIf { it >= 0L }
+                expectedResponseBytes = totalBytes
                 if (totalBytes != null && totalBytes > maxBytes) {
                     throw DownloadTransferException("size_limit_exceeded", status)
                 }
@@ -125,6 +138,9 @@ class HttpDownloadWorker(
                 }
             }
 
+            if (expectedResponseBytes != null && downloaded - (if (append) offset else 0L) != expectedResponseBytes) {
+                throw DownloadTransferException("incomplete_response")
+            }
             if (totalBytes != null && downloaded != totalBytes) {
                 throw DownloadTransferException("incomplete_response")
             }
