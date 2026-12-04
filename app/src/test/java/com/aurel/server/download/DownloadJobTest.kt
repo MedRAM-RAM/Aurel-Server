@@ -84,6 +84,23 @@ class DownloadJobTest {
         assertTrue(reopened.list().isEmpty())
     }
 
+    @Test fun reopeningQueueRecoversActiveJobsAsPaused() {
+        val dir = temporary.newFolder()
+        val first = AtomicJsonDownloadStore(dir)
+        val active = DownloadTransitions.start(DownloadJob.create("https://cdn.example/a", "a.mkv"), 2)
+        first.insert(active)
+
+        val recovered = AtomicJsonDownloadStore(dir).get(active.id)!!
+        assertEquals(DownloadStatus.PAUSED, recovered.status)
+        assertEquals("interrupted", recovered.errorCode)
+        assertEquals(0L, recovered.bytesDownloaded)
+    }
+
+    @Test fun malformedSourceUrlIsRejectedAsAnArgumentError() {
+        try { DownloadJob.create("https://bad host/%zz", "a.mkv"); throw AssertionError("malformed URL accepted") }
+        catch (_: IllegalArgumentException) { }
+    }
+
     @Test fun storeRefusesUnknownSchemaInsteadOfSilentlyDroppingJobs() {
         val dir = temporary.newFolder()
         java.io.File(dir, "downloads-v1.json").writeText("""{"schemaVersion":99,"jobs":[]}""")
