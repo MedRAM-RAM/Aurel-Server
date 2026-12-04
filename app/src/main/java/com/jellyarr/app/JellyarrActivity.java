@@ -1068,18 +1068,18 @@ public final class JellyarrActivity extends AppCompatActivity
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setPadding(0, dp(2), 0, dp(2));
 
-        // Logo Mark (Jellyarr Logo, White)
+        // Aurel Server mark, tinted with the active theme.
         ImageView logo = new ImageView(this);
-        logo.setImageResource(R.drawable.ic_jellyarr_logo);
+        logo.setImageResource(R.drawable.ic_aurel_mark);
         logo.setColorFilter(AppTheme.text());
         logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
         LinearLayout.LayoutParams logoParams = new LinearLayout.LayoutParams(dp(28), dp(28));
         logoParams.setMarginEnd(dp(10));
         header.addView(logo, logoParams);
 
-        // App Branding Name: JELLYARR (Uppercase, tracking-widest)
+        // App branding: Aurel Server.
         TextView title = new TextView(this);
-        title.setText("JELLYARR");
+        title.setText("AUREL SERVER");
         title.setTextSize(14f);
         title.setLetterSpacing(0.14f);
         title.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
@@ -2075,7 +2075,7 @@ public final class JellyarrActivity extends AppCompatActivity
 
     private View buildHomeTab() {
         FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(getBgColor());
+        root.setBackgroundColor(AppTheme.bg());
 
         ScrollView scroll = new ScrollView(this);
         scroll.setVerticalScrollBarEnabled(false);
@@ -2083,56 +2083,70 @@ public final class JellyarrActivity extends AppCompatActivity
         scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
         scroll.setSmoothScrollingEnabled(true);
         scroll.setFillViewport(true);
-        scroll.setBackgroundColor(getBgColor());
-        // Bottom padding ensures content scrolls completely clear of the docked action bar
-        scroll.setPadding(dp(16), dp(12), dp(16), dp(130));
+        scroll.setBackgroundColor(AppTheme.bg());
+        scroll.setPadding(dp(18), dp(14), dp(18), dp(142));
         scroll.setClipToPadding(false);
 
-        LinearLayout layout = new LinearLayout(this);
-        layout.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout layout = UiKit.column(this);
+        layout.setClipToPadding(false);
 
-        // 0. Dynamic Emergency Password Reset Banner (Appears only during active reset, auto-hides after 5m)
+        // Keep emergency account recovery visible before normal dashboard content.
         homePasswordResetBanner = buildHomePasswordResetBanner();
         layout.addView(homePasswordResetBanner);
 
-        // 1. Hero Status Section (Clean, Unboxed)
-        layout.addView(buildServerHeroSection());
+        layout.addView(UiKit.header(this, "Server overview",
+                "Your media services, downloads and storage in one place", null));
 
-        // 2. Error diagnostics right under the server status (the startup progress sits at the bottom of the
-        //    Services card). Cards hide themselves when idle.
-        startupProgressCard = buildRealStartupProgressCard();   // shown at the bottom of the Services card
+        // Primary server status card. Its live views are still updated by the existing controller.
+        LinearLayout overviewCard = UiKit.card(this);
+        overviewCard.addView(UiKit.overline(this, "SERVER STATUS"));
+        overviewCard.addView(buildServerHeroSection());
+        TextView overviewHint = UiKit.caption(this,
+                "Live status and uptime update automatically while the server is running.");
+        overviewHint.setPadding(0, dp(8), 0, 0);
+        overviewCard.addView(overviewHint);
+        layout.addView(overviewCard);
 
+        // Existing error diagnostics and startup progress keep their current callbacks and actions.
         errorDiagnosticCard = buildErrorDiagnosticCard();
         layout.addView(errorDiagnosticCard);
+        startupProgressCard = buildRealStartupProgressCard();
 
-        layout.addView(createSectionSpacer(dp(12)));
-
-        // 3. Client Streaming IPs & Linked Account (rows inside one card)
-        LinearLayout connectCard = UiKit.card(this);
-        connectCard.setPadding(dp(8), dp(12), dp(8), dp(6));
-        TextView connectTitle = UiKit.overline(this, "Connect");
-        connectTitle.setPadding(dp(8), 0, dp(8), dp(2));
-        connectCard.addView(connectTitle);
-        connectCard.addView(buildClientStreamingIpsSection());
-        layout.addView(connectCard);
-
-        // 4. Services Control Plane (Horizontal Icon Row)
+        layout.addView(buildDashboardSectionHeader("Services",
+                "Manage the media stack running on this device"));
         LinearLayout servicesCard = UiKit.card(this);
         servicesCard.addView(buildServicesControlPlaneSection());
         servicesCard.addView(startupProgressCard);
         layout.addView(servicesCard);
 
+        // Downloads belong to the optional media stack; do not expose a dead destination when disabled.
+        if (isMediaStackEnabled()) {
+            layout.addView(buildDashboardSectionHeader("Downloads",
+                    "Transmission activity and queue summary"));
+            layout.addView(buildHomeDownloadsSummaryCard());
+        }
+
+        layout.addView(buildDashboardSectionHeader("Connect",
+                "Addresses and account details for your clients"));
+        LinearLayout connectCard = UiKit.card(this);
+        connectCard.setPadding(dp(8), dp(10), dp(8), dp(6));
+        connectCard.addView(buildClientStreamingIpsSection());
+        layout.addView(connectCard);
+
+        layout.addView(buildDashboardSectionHeader("Storage & playback",
+                "Device capacity and current playback mode"));
+        layout.addView(buildServerHealthCard());
+
         scroll.addView(layout);
         root.addView(scroll, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        // Docked Server Controls at Bottom
+        // Preserve the existing persistent Start / Restart / Stop action dock.
         homeActionDock = buildHomeActionDock();
         FrameLayout.LayoutParams dockParams = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         dockParams.gravity = Gravity.BOTTOM;
         root.addView(homeActionDock, dockParams);
-
         return root;
     }
 
