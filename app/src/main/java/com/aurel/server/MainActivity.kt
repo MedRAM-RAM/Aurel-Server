@@ -191,8 +191,8 @@ class MainActivity : ComponentActivity() {
             12f, Color.rgb(190, 213, 222), false, 14
         ))
         hero.addView(statusLine("HTTP health check · 127.0.0.1:" + settings.port, if (apiReachable == true) "ONLINE" else if (apiReachable == false) "OFFLINE" else "CHECKING", apiColor))
-        hero.addView(button(if (apiReachable == true || serverRequested) "Stop control API" else "Start control API", true) {
-            if (apiReachable == true || serverRequested) stopServer() else startServer()
+        hero.addView(button(if (apiReachable == true) "Stop control API" else "Start control API", true) {
+            if (apiReachable == true) stopServer() else startServer()
         })
         page.addView(hero, params(-1, -2, 0, 18))
 
@@ -522,6 +522,7 @@ class MainActivity : ComponentActivity() {
         if (apiCheckInFlight) return
         apiCheckInFlight = true
         Thread {
+            try { Thread.sleep(if (serverRequested) 500L else 250L) } catch (_: InterruptedException) { Thread.currentThread().interrupt() }
             val reachable = try {
                 val connection = URL("http://127.0.0.1:" + settings.port + "/api/v1/health").openConnection() as HttpURLConnection
                 connection.connectTimeout = 900
@@ -534,8 +535,8 @@ class MainActivity : ComponentActivity() {
             runOnUiThread {
                 apiCheckInFlight = false
                 apiReachable = reachable
-                if (reachable) serverRequested = true
-                else if (!getPreferences(MODE_PRIVATE).getBoolean("server_requested", false)) serverRequested = false
+                serverRequested = reachable
+                getPreferences(MODE_PRIVATE).edit().putBoolean("server_requested", reachable).apply()
                 render()
             }
         }.start()
