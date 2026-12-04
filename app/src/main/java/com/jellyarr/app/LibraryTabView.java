@@ -167,9 +167,15 @@ public final class LibraryTabView {
 
     private void renderNav() {
         chipRow.removeAllViews();
+        final String[] symbols = {"▣", "▤", "◷", "⌫", "+"};
         for (int i = 0; i < MODE_NAMES.length; i++) {
             final int idx = i;
-            TextView chip = UiKit.chip(act, tr(MODE_NAMES[i]), idx == mode);
+            TextView chip = UiKit.chip(act, symbols[i], idx == mode);
+            chip.setContentDescription(tr(MODE_NAMES[i]));
+            chip.setTextSize(17f);
+            chip.setGravity(Gravity.CENTER);
+            chip.setMinWidth(dp(44));
+            chip.setTooltipText(tr(MODE_NAMES[i]));
             chip.setOnClickListener(v -> {
                 if (idx == mode && level == 0) {
                     scroll.smoothScrollTo(0, 0);
