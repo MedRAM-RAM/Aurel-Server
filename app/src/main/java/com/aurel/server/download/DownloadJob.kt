@@ -30,7 +30,7 @@ data class DownloadJob(
 ) {
     val progressPercent: Int?
         get() = totalBytes?.takeIf { it > 0 }?.let {
-            ((bytesDownloaded.coerceAtMost(it) * 100L) / it).toInt()
+            ((bytesDownloaded.coerceAtMost(it).toDouble() / it.toDouble()) * 100.0).toInt()
         }
 
     companion object {
@@ -44,7 +44,9 @@ data class DownloadJob(
             requestHeaders: Map<String, String> = emptyMap(),
             nowEpochMs: Long = System.currentTimeMillis(),
         ): DownloadJob {
-            val uri = URI(sourceUrl.trim())
+            val uri = try { URI(sourceUrl.trim()) } catch (error: Exception) {
+                throw IllegalArgumentException("Invalid source URL", error)
+            }
             require(uri.scheme.equals("http", ignoreCase = true) ||
                 uri.scheme.equals("https", ignoreCase = true)) { "Only HTTP(S) sources are supported" }
             require(!uri.host.isNullOrBlank() && uri.rawUserInfo == null) {
