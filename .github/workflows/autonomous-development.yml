@@ -3,6 +3,7 @@ name: Aurel Autonomous Development Loop
 on:
   schedule:
     - cron: '*/15 * * * *'
+    - cron: '0,30 * * * *'
   workflow_dispatch:
     inputs:
       run_development:
@@ -94,21 +95,11 @@ jobs:
     needs: develop
     if: >-
       needs.develop.result == 'success' &&
-      ((github.event_name == 'schedule' && (github.event.schedule == '*/15 * * * *') &&
-      (github.event.schedule != '' && (github.run_number > 0))) ||
+      ((github.event_name == 'schedule' && github.event.schedule == '0,30 * * * *') ||
       (github.event_name == 'workflow_dispatch' && inputs.publish_build))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - name: Run only on half-hour boundaries
-        if: github.event_name == 'schedule'
-        run: |
-          MINUTE="$(date -u +%M)"
-          if [ "$((10#$MINUTE % 30))" -ne 0 ]; then
-            echo "Not a half-hour boundary; skipping version bump and APK dispatch."
-            exit 78
-          fi
-
       - name: Checkout active development branch
         uses: actions/checkout@v4
         with:
