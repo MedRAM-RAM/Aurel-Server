@@ -1,0 +1,161 @@
+name: Aurel Autonomous Development Loop
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+    inputs:
+      run_development:
+        description: Run one autonomous development cycle
+        type: boolean
+        default: true
+      publish_build:
+        description: Also increment version and request an APK build
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: aurel-autonomous-development
+  cancel-in-progress: false
+
+jobs:
+  develop:
+    name: Autonomous development cycle
+    if: github.event_name == 'schedule' || inputs.run_development
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check API credential
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          if [ -z "$OPENAI_API_KEY" ]; then
+            echo "::error::Add OPENAI_API_KEY in Settings > Secrets and variables > Actions before enabling autonomous development."
+            exit 1
+          fi
+
+      - name: Checkout active development branch
+        uses: actions/checkout@v4
+        with:
+          ref: feature/phase-3-aurora-ui
+          fetch-depth: 0
+
+      - name: Run Codex development agent
+        uses: openai/codex-action@v1
+        with:
+          openai-api-key: ${{ secrets.OPENAI_API_KEY }}
+          permission-profile: ":workspace"
+          safety-strategy: drop-sudo
+          effort: high
+          output-file: /tmp/aurel-codex-result.md
+          prompt: |
+            You are the autonomous engineering agent for Aurel Server.
+            Work only on the checked-out branch feature/phase-3-aurora-ui.
+            First read DEVELOPMENT_STATE.md, docs/AUTONOMOUS_DEVELOPMENT.md,
+            README.md, CLAUDE.md and the current code. Resume the next unfinished
+            high-priority task; do not repeat completed work.
+            Aurel-Server is the server product. The separate Aurel app is for
+            server management. Local-first downloads, Kotlin-first lightweight
+            implementation, balanced performance, Jellyfin integration, and
+            no Arr stack are fixed architecture decisions.
+            Implement a small, complete, verifiable improvement per cycle.
+            Run the most relevant tests and static checks. Never claim tests
+            passed unless they actually ran successfully.
+            Do not modify GitHub Actions workflows, repository settings,
+            secrets, signing keys, release credentials, or protected branch
+            rules. Do not add credentials or secrets to files.
+            Do not merge to main. Do not publish a release; the separate
+            versioned build process handles that.
+            Update DEVELOPMENT_STATE.md with the exact work done, tests,
+            failures, and the next concrete task. Update CHANGELOG.md only
+            when user-visible behavior changes. Preserve unrelated work.
+            If blocked, document the blocker and choose another safe task.
+
+      - name: Commit completed work
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No source changes to commit this cycle."
+            exit 0
+          fi
+          git commit -m "chore(autonomous): continue Aurel development"
+          git push origin HEAD:feature/phase-3-aurora-ui
+
+  version-and-build:
+    name: Versioned APK build (every 30 minutes)
+    needs: develop
+    if: >-
+      needs.develop.result == 'success' &&
+      ((github.event_name == 'schedule' && (github.event.schedule == '*/15 * * * *') &&
+      (github.event.schedule != '' && (github.run_number > 0))) ||
+      (github.event_name == 'workflow_dispatch' && inputs.publish_build))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Run only on half-hour boundaries
+        if: github.event_name == 'schedule'
+        run: |
+          MINUTE="$(date -u +%M)"
+          if [ "$((10#$MINUTE % 30))" -ne 0 ]; then
+            echo "Not a half-hour boundary; skipping version bump and APK dispatch."
+            exit 78
+          fi
+
+      - name: Checkout active development branch
+        uses: actions/checkout@v4
+        with:
+          ref: feature/phase-3-aurora-ui
+          fetch-depth: 0
+
+      - name: Increment Android version
+        id: version
+        run: |
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+          path = Path("app/build.gradle")
+          text = path.read_text()
+          code = re.search(r'(?m)^\s*versionCode\s+(\d+)', text)
+          name = re.search(r'(?m)^\s*versionName\s+"([^"]+)"', text)
+          if not code or not name:
+              raise SystemExit("Could not locate Android versionCode/versionName")
+          new_code = int(code.group(1)) + 1
+          current = name.group(1)
+          match = re.fullmatch(r'(\d+\.\d+\.\d+)-beta(\d+)', current)
+          if match:
+              new_name = f"{match.group(1)}-beta{int(match.group(2)) + 1}"
+          else:
+              stable = re.fullmatch(r'(\d+)\.(\d+)\.(\d+)', current)
+              if stable:
+                  new_name = f"{stable.group(1)}.{stable.group(2)}.{int(stable.group(3)) + 1}-beta1"
+              else:
+                  raise SystemExit(f"Unsupported versionName format: {current}")
+          text = text[:code.start(1)] + str(new_code) + text[code.end(1):]
+          name = re.search(r'(?m)^\s*versionName\s+"([^"]+)"', text)
+          text = text[:name.start(1)] + new_name + text[name.end(1):]
+          path.write_text(text)
+          with open(__import__('os').environ['GITHUB_OUTPUT'], 'a') as out:
+              out.write(f"code={new_code}\nname={new_name}\n")
+          print(f"Version bumped: {current} -> {new_name} (versionCode {new_code})")
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app/build.gradle
+          git commit -m "chore(release): bump Aurel Server to ${{ steps.version.outputs.name }}"
+          git push origin HEAD:feature/phase-3-aurora-ui
+
+      - name: Dispatch APK build and release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh workflow run apk.yml --repo "${{ github.repository }}" \
+            --ref feature/phase-3-aurora-ui --field channel=beta
+          echo "Dispatched APK build for version ${{ steps.version.outputs.name }} (code ${{ steps.version.outputs.code }})."
