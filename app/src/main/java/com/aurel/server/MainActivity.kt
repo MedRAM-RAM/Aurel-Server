@@ -396,14 +396,19 @@ class MainActivity : ComponentActivity() {
         jellyfinBusy = true; jellyfinStatus = "Requesting library scan"; render()
         Thread {
             val connector = JellyfinConnector(url, key)
-            val result = connector.refresh()
-            val refreshed = if (result is JellyfinResult.Ok) connector.libraries() else result
+            var loaded: List<JellyfinLibrary>? = null
+            var failure: String? = null
+            when (val scan = connector.refresh()) {
+                is JellyfinResult.Ok -> when (val folders = connector.libraries()) {
+                    is JellyfinResult.Ok -> loaded = folders.value
+                    is JellyfinResult.Failure -> failure = folders.message
+                }
+                is JellyfinResult.Failure -> failure = scan.message
+            }
             runOnUiThread {
                 jellyfinBusy = false
-                when (refreshed) {
-                    is JellyfinResult.Ok -> { jellyfinLibraries = refreshed.value; jellyfinStatus = "Scan requested"; jellyfinStatusColor = green }
-                    is JellyfinResult.Failure -> { jellyfinStatus = refreshed.message; jellyfinStatusColor = amber }
-                }
+                if (loaded != null) { jellyfinLibraries = loaded!!; jellyfinStatus = "Scan requested"; jellyfinStatusColor = green }
+                else { jellyfinStatus = failure ?: "Library refresh failed"; jellyfinStatusColor = amber }
                 render(); Toast.makeText(this, jellyfinStatus, Toast.LENGTH_LONG).show()
             }
         }.start()
