@@ -1,0 +1,113 @@
+name: Test pre-release (debug APK)
+
+# Manual only. Publishes an untrusted DEBUG test build from the default branch as a GitHub pre-release.
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: test-prerelease
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+      DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      apk: ${{ steps.meta.outputs.apk }}
+    steps:
+      - name: Only the default branch may be released
+        run: |
+          if [ "$GITHUB_REF_NAME" != "$DEFAULT_BRANCH" ]; then
+            echo "Releases are published only from '$DEFAULT_BRANCH' (this run is on '$GITHUB_REF_NAME')."
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Install Android SDK packages
+        shell: bash
+        run: |
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
+          test -x "$SDKMANAGER"
+          set +o pipefail
+          yes | "$SDKMANAGER" --licenses >/dev/null
+          set -o pipefail
+          "$SDKMANAGER" --install "platforms;android-35" "build-tools;35.0.0"
+      - name: Unit tests
+        run: ./gradlew --no-daemon testDebugUnitTest
+      - name: Build debug APK
+        run: ./gradlew --no-daemon assembleDebug
+      - name: Name the release and APK
+        id: meta
+        shell: bash
+        run: |
+          VERSION="$(sed -n "s/.*versionName '\(.*\)'.*/\1/p" app/build.gradle | head -n 1)"
+          SHORT="${GITHUB_SHA::7}"
+          TAG="test-build-${GITHUB_RUN_NUMBER}-${VERSION}-${SHORT}"
+          APK="aurel-server-${VERSION}-build${GITHUB_RUN_NUMBER}-${SHORT}-debug.apk"
+          SRC="$(ls app/build/outputs/apk/debug/*.apk | head -n 1)"
+          mkdir -p dist
+          cp "$SRC" "dist/$APK"
+          (cd dist && sha256sum "$APK" > "$APK.sha256")
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "apk=$APK" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-dist
+          path: dist/*
+          retention-days: 7
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ needs.build.outputs.tag }}
+      APK: ${{ needs.build.outputs.apk }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-dist
+          path: dist
+      - name: Refuse to overwrite an existing release or tag
+        run: |
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $TAG already exists"; exit 1
+          fi
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" >/dev/null 2>&1; then
+            echo "Tag $TAG already exists"; exit 1
+          fi
+      - name: Publish pre-release
+        run: |
+          cat > notes.md <<NOTES
+          **Testing pre-release — DEBUG build, not for production.**
+
+          - Built from \`${GITHUB_SHA}\` on the default branch by workflow run ${GITHUB_RUN_ID}.
+          - Signed with the Android debug key (untrusted test signature); the app id has a \`.debug\` suffix, so it installs next to any other build.
+          - Universal APK (all CPU architectures), unit tests passed before publishing.
+          - Verify the download with the attached \`.sha256\` file.
+          - Current limitations: server foundation only. The Jellyfin connector, Stremio add-on client, download queue and HTTP download worker exist as isolated components and are not all exposed through the API yet. No Arr services, no separate client app.
+          NOTES
+          gh release create "$TAG" "dist/$APK" "dist/$APK.sha256" \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --prerelease --title "Test build $TAG (debug)" --notes-file notes.md
+      - name: Verify the uploaded asset downloads and matches its checksum
+        run: |
+          mkdir verify && cd verify
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$APK" --pattern "$APK.sha256"
+          sha256sum -c "$APK.sha256"
+          echo "Release: https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG"
