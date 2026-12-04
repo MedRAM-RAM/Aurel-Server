@@ -2136,6 +2136,23 @@ public final class JellyarrActivity extends AppCompatActivity
         return root;
     }
 
+    /** Compact section heading for the redesigned dashboard (keeps hierarchy below the page title). */
+    private View buildDashboardSectionHeader(String title, String subtitle) {
+        LinearLayout block = UiKit.column(this);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.topMargin = dp(8);
+        lp.bottomMargin = dp(8);
+        block.setLayoutParams(lp);
+        TextView heading = UiKit.title(this, title);
+        block.addView(heading);
+        if (subtitle != null && !subtitle.isEmpty()) {
+            TextView detail = UiKit.caption(this, subtitle);
+            detail.setPadding(0, dp(3), 0, 0);
+            block.addView(detail);
+        }
+        return block;
+    }
+
     private View buildHomePasswordResetBanner() {
         LinearLayout banner = new LinearLayout(this);
         banner.setOrientation(LinearLayout.VERTICAL);
@@ -2451,13 +2468,8 @@ public final class JellyarrActivity extends AppCompatActivity
     }
 
     private View buildServerHealthCard() {
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout card = UiKit.card(this);
         card.setPadding(dp(16), dp(14), dp(16), dp(14));
-        card.setBackground(createCardDrawable(getSurfaceColor(), dp(14)));
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-        params.topMargin = dp(12);
-        card.setLayoutParams(params);
 
         TextView header = new TextView(this);
         header.setText("STORAGE & PLAYBACK STATUS");
@@ -3393,13 +3405,8 @@ public final class JellyarrActivity extends AppCompatActivity
     // -- Home Downloads Summary Card -------------------------------------------
 
     private View buildHomeDownloadsSummaryCard() {
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(14), dp(12), dp(14), dp(12));
-        card.setBackground(createCardDrawable(getSurfaceColor(), dp(8)));
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-        params.topMargin = dp(10);
-        card.setLayoutParams(params);
+        LinearLayout card = UiKit.card(this);
+        card.setPadding(dp(16), dp(14), dp(16), dp(14));
 
         LinearLayout headerRow = new LinearLayout(this);
         headerRow.setOrientation(LinearLayout.HORIZONTAL);

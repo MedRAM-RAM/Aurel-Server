@@ -9,7 +9,7 @@
 A home media server you carry in your pocket. Install one APK on an Android phone or TV box (ARM64) and it runs
 **Jellyfin** and **Transmission** natively, without root, containers or a cloud account.
 
-> **Status: beta (1.1.0-beta1).** Builds are debug-signed and meant for sideload testing.
+> **Status: beta (1.1.1-beta1).** Builds are debug-signed and meant for sideload testing.
 
 ## Download
 Get the newest APK from the [Releases page](https://github.com/MedRAM-RAM/Aurel-Server/releases)
@@ -24,6 +24,9 @@ The setup wizard is required and cannot be skipped. It:
 4. starts both, links their folders and applies the account.
 
 Keep the phone on Wi-Fi and charging while it installs.
+
+## Dashboard
+The Home dashboard brings the server state, service controls, active download summary, client connection endpoints, and storage/playback health into one consistent surface system. The interface follows the selected AMOLED, dark, light or system theme and supports Arabic right-to-left layout. The redesign preserves the existing service lifecycle and setup flows.
 
 ## What it does
 | Service | Port | Role |

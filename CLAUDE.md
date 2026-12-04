@@ -28,6 +28,12 @@ and ask Jellyfin to rescan. Download folders: `Downloads/movies`, `Downloads/ser
 ## Gateway (for Aurel)
 - `services/ServiceGateway.java`, port 7071: `/<key>/ping` and `POST /<key>/transmission` (RPC).
 
+## Dashboard redesign (Phase 2)
+- The Home tab is being refreshed in `feature/phase-2-dashboard-redesign` using the existing Android Views + `UiKit` + `AppTheme` system.
+- Keep all existing server controls, listeners, service lifecycle, endpoint copying and setup/error flows intact when changing dashboard presentation.
+- New dashboard labels must be added to `app/src/main/assets/i18n_ar.json` under `exact` with Arabic translations.
+- Prefer small, reusable view helpers over adding dependencies or moving the whole app to Compose in this phase.
+
 ## Working here
 - Build check: `./gradlew :app:compileDebugJavaWithJavac` (set `sdk.dir` in `local.properties`), tests:
   `./gradlew :app:testDebugUnitTest`.
