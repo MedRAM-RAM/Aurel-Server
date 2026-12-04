@@ -356,6 +356,7 @@ class MainActivity : ComponentActivity() {
         }
         page.addView(rpc, params(-1, -2, 0, 18))
         heading("Queue", "PERSISTED ACTIVITY")
+        page.addView(button("Refresh queue status", false) { render() }, params(-1, dp(42), 0, 8))
         when {
             jobs == null -> {
                 val error = panel()
