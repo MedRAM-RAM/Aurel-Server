@@ -33,8 +33,6 @@ class ServerService : Service() {
         if (action == ACTION_START_API) servicePrefs.edit().putBoolean("api_enabled", true).apply()
         if (stoppingApi) servicePrefs.edit().putBoolean("api_enabled", false).apply()
         val shouldRunApi = servicePrefs.getBoolean("api_enabled", false)
-        val downloadAction = action == ACTION_DOWNLOAD_ENQUEUE ||
-            action == ACTION_DOWNLOAD_START || action == ACTION_DOWNLOAD_PAUSE || action == ACTION_DOWNLOAD_RETRY
         if (downloads == null) downloads = DownloadEngine(filesDir) {
             val completedStartId = latestStartId
             Handler(Looper.getMainLooper()).post {
