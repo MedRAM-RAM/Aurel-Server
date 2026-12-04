@@ -308,6 +308,7 @@ class MainActivity : ComponentActivity() {
             rpc.addView(infoRow("Transmission version", transmissionSession!!.version))
             rpc.addView(infoRow("Download directory", transmissionSession!!.downloadDirectory))
             rpc.addView(txt("Live torrents · " + transmissionTorrents.size, 13f, ink, true, 8))
+            rpc.addView(button("Refresh torrent list", false) { refreshTransmissionTorrents() }, params(-1, dp(42), 0, 8))
             if (transmissionTorrents.isEmpty()) rpc.addView(txt("No torrents returned by Transmission.", 11f, muted, false))
             transmissionTorrents.forEach { torrent ->
                 val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
@@ -378,6 +379,22 @@ class MainActivity : ComponentActivity() {
         }.start()
     }
 
+    private fun refreshTransmissionTorrents() {
+        if (transmissionBusy) return
+        transmissionBusy = true; render()
+        Thread {
+            val client = TransmissionRpcClient(transmissionSettings.endpoint, transmissionSettings.username, transmissionSettings.password())
+            val result = client.torrents()
+            runOnUiThread {
+                transmissionBusy = false
+                when (result) {
+                    is TransmissionResult.Ok -> { transmissionTorrents = result.value; transmissionStatus = "Connected"; transmissionStatusColor = green }
+                    is TransmissionResult.Failure -> { transmissionStatus = result.message; transmissionStatusColor = amber }
+                }
+                render()
+            }
+        }.start()
+    }
     private fun setTorrentRunning(id: Int, start: Boolean) {
         if (transmissionBusy) return
         transmissionBusy = true; render()
