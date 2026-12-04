@@ -3692,14 +3692,19 @@ public final class JellyarrActivity extends AppCompatActivity
         headerRow.setOrientation(LinearLayout.HORIZONTAL);
         headerRow.setGravity(Gravity.CENTER_VERTICAL);
 
+        ImageView downloadIcon = new ImageView(this);
+        downloadIcon.setImageResource(R.drawable.ic_downloads);
+        downloadIcon.setColorFilter(AppTheme.accent());
+        LinearLayout.LayoutParams downloadIconLp = new LinearLayout.LayoutParams(dp(18), dp(18));
+        downloadIconLp.setMarginEnd(dp(8));
+        headerRow.addView(downloadIcon, downloadIconLp);
+
         TextView title = new TextView(this);
-        title.setText("DOWNLOAD CENTER");
-        title.setTextSize(10.5f);
-        title.setTypeface(UiKit.BOLD);
-        title.setTextColor(AppTheme.textMuted());
-        title.setLetterSpacing(0.08f);
+        title.setText("Downloads");
+        title.setTextSize(14f);
+        title.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        title.setTextColor(AppTheme.text());
         headerRow.addView(title, new LinearLayout.LayoutParams(0, -2, 1.0f));
-        styleSectionLabel(title);
 
         downloadSummaryBadge = new TextView(this);
         downloadSummaryBadge.setText("0 Active");
@@ -5345,9 +5350,17 @@ public final class JellyarrActivity extends AppCompatActivity
         cardsHeader.setGravity(Gravity.CENTER_VERTICAL);
         cardsHeader.setPadding(0, dp(20), 0, 0);
 
+        ImageView cardsIcon = new ImageView(this);
+        cardsIcon.setImageResource(R.drawable.ic_services);
+        cardsIcon.setColorFilter(AppTheme.accent());
+        LinearLayout.LayoutParams cardsIconLp = new LinearLayout.LayoutParams(dp(18), dp(18));
+        cardsIconLp.setMarginEnd(dp(8));
+        cardsHeader.addView(cardsIcon, cardsIconLp);
         TextView cardsTitle = new TextView(this);
-        cardsTitle.setText("COMPANION SERVICES");
-        styleSectionLabel(cardsTitle);
+        cardsTitle.setText("Services");
+        cardsTitle.setTextSize(14f);
+        cardsTitle.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        cardsTitle.setTextColor(AppTheme.text());
         cardsHeader.addView(cardsTitle, new LinearLayout.LayoutParams(0, -2, 1.0f));
 
         header.addView(cardsHeader);
@@ -5684,6 +5697,9 @@ public final class JellyarrActivity extends AppCompatActivity
         top.setOrientation(LinearLayout.HORIZONTAL);
         top.setGravity(Gravity.CENTER_VERTICAL);
 
+        LinearLayout iconSurface = new LinearLayout(this);
+        iconSurface.setGravity(Gravity.CENTER);
+        iconSurface.setBackground(UiKit.shape(this, AppTheme.accentContainer(), AppTheme.outline(), dp(12)));
         ImageView iconView = new ImageView(this);
         iconView.setImageResource(getServiceIconRes(id));
         if (isColorLogoRes(getServiceIconRes(id))) {
@@ -5691,9 +5707,10 @@ public final class JellyarrActivity extends AppCompatActivity
         } else {
             iconView.setColorFilter(iconTintColor);
         }
-        LinearLayout.LayoutParams icLp = new LinearLayout.LayoutParams(dp(28), dp(28));
-        icLp.setMarginEnd(dp(10));
-        top.addView(iconView, icLp);
+        iconSurface.addView(iconView, new LinearLayout.LayoutParams(dp(25), dp(25)));
+        LinearLayout.LayoutParams icLp = new LinearLayout.LayoutParams(dp(42), dp(42));
+        icLp.setMarginEnd(dp(12));
+        top.addView(iconSurface, icLp);
 
         LinearLayout titleCol = new LinearLayout(this);
         titleCol.setOrientation(LinearLayout.VERTICAL);
