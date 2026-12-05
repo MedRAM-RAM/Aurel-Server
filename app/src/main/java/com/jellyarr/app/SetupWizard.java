@@ -25,7 +25,6 @@ import com.jellyarr.app.model.ManagedService;
 import com.termux.R;
 import com.jellyarr.app.permissions.AppPermissionManager;
 import com.jellyarr.app.services.MediaServiceManager;
-import com.jellyarr.app.services.ServiceGateway;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -619,9 +618,6 @@ public final class SetupWizard {
         detail("Applying your account to every service…");
         UnifiedAccount.applyAll(app, true, (sid, status, message) -> detail(displayName(sid) + ": " + (message != null ? message : status)));
         mark("account", 2);
-
-        // The LAN API is opt-in (Settings > LAN API); the app needs no client.
-        ServiceGateway.getInstance().startIfEnabled(app);
         return null;
     }
 

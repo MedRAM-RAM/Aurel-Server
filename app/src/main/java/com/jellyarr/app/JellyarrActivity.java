@@ -153,6 +153,8 @@ public final class JellyarrActivity extends AppCompatActivity
     private int activeTab = 0;
     private View cachedLibraryView;
     private LibraryTabView libraryTabView;
+    private View cachedDiscoverView;
+    private com.jellyarr.app.acquire.DiscoverView discoverView;
     private View cachedTransmissionView;
     private TransmissionTabView transmissionTabView;
     private static final int TAB_TRANSMISSION = 10;
@@ -589,7 +591,6 @@ public final class JellyarrActivity extends AppCompatActivity
             setupWizard = null;
         }
         getJellyarrPrefs().edit().putBoolean("auto_start_app", true).apply();
-        setMediaStackEnabled(true);
         activeTab = 0;
         updateBottomNavSelection();
         renderActiveTab();
@@ -831,6 +832,9 @@ public final class JellyarrActivity extends AppCompatActivity
             return;
         }
         if (activeTab == 5 && libraryTabView != null && libraryTabView.onBack()) {
+            return;
+        }
+        if (activeTab == 6 && discoverView != null && discoverView.onBack()) {
             return;
         }
         if (activeTab == TAB_TRANSMISSION && transmissionTabView != null && transmissionTabView.onBack()) {
@@ -1125,6 +1129,7 @@ public final class JellyarrActivity extends AppCompatActivity
     private void populateNavTabs(LinearLayout nav) {
         addNavTab(nav, -1, R.drawable.ic_menu, "Menu");
         addNavTab(nav, 0, R.drawable.ic_home, "Home");
+        addNavTab(nav, 6, R.drawable.ic_discover, "Discover");
         if (isMediaStackEnabled()) {
             addNavTab(nav, 1, R.drawable.ic_services, "Media");
         }
@@ -1256,6 +1261,9 @@ public final class JellyarrActivity extends AppCompatActivity
         if (tab == 5 && libraryTabView == null) {
             libraryTabView = new LibraryTabView(this);
             v = cachedLibraryView = libraryTabView.getView();
+        } else if (tab == 6 && discoverView == null) {
+            discoverView = new com.jellyarr.app.acquire.DiscoverView(this, this::openAddonSettings);
+            v = cachedDiscoverView = discoverView.getView();
         } else if (tab == TAB_TRANSMISSION && transmissionTabView == null) {
             transmissionTabView = new TransmissionTabView(this);
             transmissionTabView.setCenterView(buildDownloadCenterCard(), this::refreshDownloadCenter);
@@ -1449,6 +1457,7 @@ public final class JellyarrActivity extends AppCompatActivity
         if (cachedSettingsView != null) cachedSettingsView.setVisibility(activeTab == 3 ? View.VISIBLE : View.GONE);
         if (cachedLogsView != null) cachedLogsView.setVisibility(activeTab == 4 ? View.VISIBLE : View.GONE);
         if (cachedLibraryView != null) cachedLibraryView.setVisibility(activeTab == 5 ? View.VISIBLE : View.GONE);
+        if (cachedDiscoverView != null) cachedDiscoverView.setVisibility(activeTab == 6 ? View.VISIBLE : View.GONE);
         if (cachedTransmissionView != null) cachedTransmissionView.setVisibility(activeTab == TAB_TRANSMISSION ? View.VISIBLE : View.GONE);
         if (cachedPlaceholderView != null) {
             boolean ph = activeTab >= PLACEHOLDER_TAB_BASE && activeTab != TAB_TRANSMISSION;
@@ -1484,6 +1493,8 @@ public final class JellyarrActivity extends AppCompatActivity
             refreshKillTrackerUI();
         } else if (activeTab == 5) {
             if (libraryTabView != null) libraryTabView.refresh();
+        } else if (activeTab == 6) {
+            if (discoverView != null) discoverView.refresh();
         } else if (activeTab == TAB_TRANSMISSION) {
             if (transmissionTabView != null) transmissionTabView.refresh();
             // the download-center poller is (re)scheduled once, below
@@ -3140,10 +3151,6 @@ public final class JellyarrActivity extends AppCompatActivity
         }
     }
 
-    private boolean isMovieStreamerModeEnabled() {
-        return getJellyarrPrefs().getBoolean("movie_streamer_mode", false);
-    }
-
     private void rebuildHomeServiceTiles() {
         if (homeServicesRow == null) return;
         homeServicesRow.removeAllViews();
@@ -3238,7 +3245,7 @@ public final class JellyarrActivity extends AppCompatActivity
     private List<String> homeTileIds() {
         List<String> ids = new ArrayList<>();
         ids.add("jellyfin");
-        if (!isMovieStreamerModeEnabled() && isMediaStackEnabled()) {
+        if (isMediaStackEnabled()) {
             MediaServiceManager mgr = MediaServiceManager.getInstance(this);
             for (String sid : new String[]{"transmission"}) {
                 ManagedService s = mgr.getService(sid);
@@ -4643,34 +4650,9 @@ public final class JellyarrActivity extends AppCompatActivity
         return out;
     }
 
+    /** Transmission is part of the server: the stack is always on. */
     public boolean isMediaStackEnabled() {
-        return getJellyarrPrefs().getBoolean("media_stack_enabled", true);
-    }
-
-    public void setMediaStackEnabled(boolean enabled) {
-        getJellyarrPrefs().edit().putBoolean("media_stack_enabled", enabled).apply();
-        if (!enabled) {
-            // Stopping services and deleting their folders (hundreds of MB) must not block the UI thread.
-            final Context app = getApplicationContext();
-            runBg(() -> {
-                try {
-                    MediaServiceManager.getInstance(app).uninstallAllCompanionServices();
-                } catch (Throwable ignored) {}
-                runOnUiThread(() -> {
-                    if (!isUiAlive()) return;
-                    lastServicesSignature = null;
-                    rebuildHomeServiceTiles();
-                    refreshHomeServicesBadge();
-                    refreshServicesTabUI();
-                });
-            });
-            if (activeTab == 1) {
-                activeTab = 0;
-            }
-        }
-        refreshBottomNavBar();
-        rebuildHomeServiceTiles();
-        renderActiveTab();
+        return true;
     }
 
     private void refreshBottomNavBar() {
@@ -5447,23 +5429,6 @@ public final class JellyarrActivity extends AppCompatActivity
         lastServicesSignature = sig;
         servicesCardsContainer.removeAllViews();
 
-        if (!isMediaStackEnabled()) {
-            LinearLayout disabledCard = UiKit.card(this);
-
-            TextView dTitle = UiKit.subtitle(this, "MEDIA STACK IS PAUSED");
-            dTitle.setTextColor(AppTheme.warning());
-            disabledCard.addView(dTitle);
-
-            TextView dSub = UiKit.body(this, "Jellyarr is currently operating in standalone Jellyfin mode to conserve storage and RAM. Companion services are paused.");
-            dSub.setPadding(0, dp(4), 0, dp(4));
-            disabledCard.addView(dSub);
-
-            disabledCard.addView(UiKit.buttonRow(this,
-                    UiKit.tonal(this, buttonLabel("ENABLE COMPANION SERVICES"), v -> setMediaStackEnabled(true))));
-
-            servicesCardsContainer.addView(disabledCard);
-            return;
-        }
 
 
         MediaServiceManager mgr = MediaServiceManager.getInstance(this);
@@ -9091,9 +9056,12 @@ public final class JellyarrActivity extends AppCompatActivity
         addSettingsMenuRow("Appearance", appearanceSummary(), buildAppearanceSection());
         addSettingsMenuRow("Playback & Streaming", "Playback quality, codecs and transcoding", buildStreamingSection());
 
+        addSettingsGroupHeader("SOURCES");
+        addSettingsMenuRow("Addons & Subtitles", "Catalog, stream and subtitle addons, quality and languages",
+                new com.jellyarr.app.acquire.AddonSettingsView(this).getView());
+
         addSettingsGroupHeader("INTEGRATIONS");
         addSettingsMenuRow("Stremio & Nuvio", "Catalogs, library access and subtitles", buildStremioBridgeSection());
-        addSettingsMenuRow("LAN API", "Authenticated local API for external integrations", buildAurelPairingSection());
 
         addSettingsGroupHeader("SERVER & DOWNLOADS");
         addSettingsMenuRow("General & Startup", "Startup behavior and server runtime", buildGeneralSection());
@@ -9109,7 +9077,7 @@ public final class JellyarrActivity extends AppCompatActivity
         addSettingsMenuRow("Diagnostics", "Service checks and crash reports", buildDiagnosticsSection());
         addSettingsMenuRow("Software Updates", "Version and update channel", buildUpdatesSection());
         addSettingsMenuRow("Backup & Restore", "Protect and restore server settings", buildBackupRestoreSection());
-        addSettingsMenuRow("About Jellyarr", "Version, architecture and licenses", buildAboutSection());
+        addSettingsMenuRow("About Aurel Server", "Version, architecture and licenses", buildAboutSection());
 
         // Community actions
         LinearLayout communityRow = new LinearLayout(this);
@@ -9179,6 +9147,10 @@ public final class JellyarrActivity extends AppCompatActivity
 
     private final java.util.HashMap<String, View> settingsSectionViews = new java.util.HashMap<>();
 
+    private void openAddonSettings() {
+        openSettingsSectionByName("Addons & Subtitles");
+    }
+
     private void openSettingsSectionByName(String name) {
         View v = settingsSectionViews.get(name);
         if (v == null) return;
@@ -9214,7 +9186,7 @@ public final class JellyarrActivity extends AppCompatActivity
 
     private int settingsIconFor(String name) {
         if ("Appearance".equals(name)) return R.drawable.ic_settings;
-        if ("LAN API".equals(name)) return R.drawable.ic_open_in_browser;
+        if ("Addons & Subtitles".equals(name)) return R.drawable.ic_discover;
         if ("General & Startup".equals(name)) return R.drawable.ic_home;
         if ("Automation".equals(name)) return R.drawable.ic_activity;
         if ("Companion services".equals(name)) return R.drawable.ic_services;
@@ -9226,7 +9198,7 @@ public final class JellyarrActivity extends AppCompatActivity
         if ("Diagnostics".equals(name)) return R.drawable.ic_activity;
         if ("Software Updates".equals(name)) return R.drawable.ic_restart;
         if ("Backup & Restore".equals(name)) return R.drawable.ic_copy;
-        if ("About Jellyarr".equals(name)) return R.drawable.ic_aurel_mark;
+        if ("About Aurel Server".equals(name)) return R.drawable.ic_aurel_mark;
         return R.drawable.ic_settings;
     }
 
@@ -10112,39 +10084,6 @@ public final class JellyarrActivity extends AppCompatActivity
         card.addView(autoStartCompRow);
         card.addView(createSettingsDivider());
 
-        // Row 1B: Media Stack Subsystem (Companion Services)
-        LinearLayout mediaStackRow = new LinearLayout(this);
-        mediaStackRow.setOrientation(LinearLayout.HORIZONTAL);
-        mediaStackRow.setGravity(Gravity.CENTER_VERTICAL);
-        mediaStackRow.setPadding(0, dp(2), 0, dp(4));
-
-        LinearLayout msTextCol = new LinearLayout(this);
-        msTextCol.setOrientation(LinearLayout.VERTICAL);
-        TextView msTitle = new TextView(this);
-        msTitle.setText("Media Stack Subsystem");
-        msTitle.setTextSize(13.5f);
-        msTitle.setTypeface(UiKit.BOLD);
-        msTitle.setTextColor(AppTheme.text());
-        msTextCol.addView(msTitle);
-
-        TextView msSub = new TextView(this);
-        msSub.setText("Enable Transmission & companion services. Disable for Jellyfin-only mode to save storage.");
-        msSub.setTextSize(11f);
-        msSub.setTextColor(AppTheme.textMuted());
-        msSub.setPadding(0, dp(2), 0, 0);
-        msTextCol.addView(msSub);
-        mediaStackRow.addView(msTextCol, new LinearLayout.LayoutParams(0, -2, 1.0f));
-
-        Switch mediaStackSwitch = UiStyle.newSwitch(this);
-        mediaStackSwitch.setChecked(isMediaStackEnabled());
-        mediaStackSwitch.setOnCheckedChangeListener((v, checked) -> {
-            setMediaStackEnabled(checked);
-            Toast.makeText(this, I18n.tr(checked ? "Media Stack enabled." : "Media Stack disabled (Jellyfin-only mode)."), Toast.LENGTH_SHORT).show();
-        });
-        mediaStackRow.addView(mediaStackSwitch);
-        card.addView(mediaStackRow);
-        card.addView(createSettingsDivider());
-
         // Row 2: Quick Settings Tile
         LinearLayout qsRow = new LinearLayout(this);
         qsRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -10544,62 +10483,6 @@ public final class JellyarrActivity extends AppCompatActivity
 
     /** Settings > Stremio & Nuvio: the in-app Stremio addon (StremioBridge) and TorrServer. */
     /** Authenticated LAN API endpoint for optional external integrations. */
-    private View buildAurelPairingSection() {
-        final android.content.Context ctx = this;
-        LinearLayout section = new LinearLayout(this);
-        section.setOrientation(LinearLayout.VERTICAL);
-        section.addView(createSettingsSectionHeader("LAN API"));
-        LinearLayout card = createSettingsSectionCard();
-        final com.jellyarr.app.services.ServiceGateway gw = com.jellyarr.app.services.ServiceGateway.getInstance();
-        TextView help = UiKit.body(this, I18n.tr("Aurel Server works on its own. Turn this on only if a trusted tool on your home network needs the authenticated API."));
-        card.addView(help);
-        final Runnable[] refreshRef = new Runnable[1];
-        card.addView(settingsSwitchRow("Enable LAN API",
-                "Port " + com.jellyarr.app.services.ServiceGateway.PORT + ", protected by a secret key.",
-                com.jellyarr.app.services.ServiceGateway.isEnabled(this),
-                (v, checked) -> {
-                    com.jellyarr.app.services.ServiceGateway.setEnabled(ctx, checked);
-                    if (checked) gw.startIfEnabled(ctx); else gw.stop();
-                    if (refreshRef[0] != null) refreshRef[0].run();
-                }));
-        final TextView status = UiKit.caption(this, "");
-        status.setPadding(0, dp(8), 0, dp(4));
-        card.addView(status);
-        final TextView link = UiKit.mono(this, "");
-        link.setTextIsSelectable(true);
-        link.setPadding(0, dp(4), 0, dp(8));
-        card.addView(link);
-        final Runnable refresh = () -> {
-            boolean enabled = com.jellyarr.app.services.ServiceGateway.isEnabled(ctx);
-            boolean on = gw.isRunning();
-            if (!enabled) {
-                status.setText(I18n.tr("LAN API is off"));
-                status.setTextColor(AppTheme.textSecondary());
-            } else {
-                status.setText(on ? I18n.tr("Gateway running on port") + " " + com.jellyarr.app.services.ServiceGateway.PORT
-                        : I18n.tr("Gateway is not running") + (gw.getLastError() != null ? ": " + gw.getLastError() : ""));
-                status.setTextColor(on ? AppTheme.success() : AppTheme.danger());
-            }
-            link.setText(com.jellyarr.app.services.ServiceGateway.getPairingLink(ctx));
-            link.setVisibility(enabled ? View.VISIBLE : View.GONE);
-        };
-        refreshRef[0] = refresh;
-        Button copy = UiKit.primary(this, I18n.tr("Copy API link"), v -> {
-            copyUrlToClipboard("Aurel Server LAN API", com.jellyarr.app.services.ServiceGateway.getPairingLink(ctx));
-            Toast.makeText(ctx, I18n.tr("API link copied."), Toast.LENGTH_SHORT).show();
-        });
-        Button newKey = UiKit.outline(this, I18n.tr("New key"), v -> {
-            com.jellyarr.app.services.ServiceGateway.regenerateKey(ctx);
-            refresh.run();
-            Toast.makeText(ctx, I18n.tr("API key regenerated. Update any integrations using the previous key."), Toast.LENGTH_LONG).show();
-        });
-        card.addView(UiKit.buttonRow(this, copy, newKey));
-        if (!gw.isRunning()) gw.startIfEnabled(ctx);
-        refresh.run();
-        section.addView(card);
-        return section;
-    }
-
     private View buildStremioBridgeSection() {
         final android.content.Context ctx = this;
         LinearLayout section = new LinearLayout(this);
@@ -12569,7 +12452,7 @@ public final class JellyarrActivity extends AppCompatActivity
         content.addView(licActionRow);
 
         return buildCollapsibleCard(
-                "About Jellyarr",
+                "About Aurel Server",
                 "v" + com.termux.BuildConfig.VERSION_NAME + " • Architecture, Specs & Licenses",
                 content,
                 false

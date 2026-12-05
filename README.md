@@ -9,7 +9,7 @@
 A home media server you carry in your pocket. Install one APK on an Android phone or TV box (ARM64) and it runs
 **Jellyfin** and **Transmission** natively, without root, containers or a cloud account.
 
-> **Status: beta (1.1.1-beta1).** Builds are debug-signed and meant for sideload testing.
+> **Version 2.0.0 (stable).** Builds are debug-signed, for sideload installs.
 
 ## Download
 Get the newest APK from the [Releases page](https://github.com/MedRAM-RAM/Aurel-Server/releases)
@@ -34,9 +34,14 @@ The Home dashboard brings the server state, service controls, active download su
 | **Jellyfin** | `8096` | Your library, playback and transcoding on every device |
 | **Transmission** | `9091` | The torrent downloader, with a native screen in the app |
 | Stremio addon | `7070` | Your Jellyfin library, catalogs and subtitles for Stremio and Nuvio |
-| Gateway | `7071` | Optional authenticated LAN API for server health and Transmission RPC; not required by the server UI |
 
-- **Finished downloads → library.** Video files in `Downloads/movies`, `Downloads/series` and `Downloads/torrents`
+- **Title to library, in one app.** *Discover* browses and searches movies and series (Cinemeta by default, or any
+  Stremio catalog addon). Choose a movie, episodes or a season; the stream addons you added supply torrent sources;
+  Transmission downloads only the wanted files; they are placed in `Movies/` and `TV/` with the right names; the
+  download task and its files are removed (Settings > Automation); subtitles are fetched from your subtitle addons;
+  Jellyfin rescans. *Requests* shows each title's progress. Stream and subtitle addons start empty: add your own in
+  Settings > Addons & Subtitles.
+- **Other finished downloads → library.** Video files in `Downloads/movies`, `Downloads/series` and `Downloads/torrents`
   are identified from their names, copied into `Movies/` and `TV/`, and Jellyfin is asked to rescan (every 10
   minutes). **ORGANIZE FILES** in the Media tab does the same by hand, with a preview and undo.
 - **Storage.** See every library folder per drive, move a library to another folder or drive, back up and restore.

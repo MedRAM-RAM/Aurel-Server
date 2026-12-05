@@ -1,7 +1,11 @@
-Aurel Server 1.1.1-beta3
+Aurel Server 2.0.0
 
-- Merged the Aurora UI, dashboard redesign, torrent-link validation and automation work into one build.
-- Works on its own: setup now ends with this phone's Jellyfin address instead of asking for a separate app.
-- The LAN API is now optional and off by default, with an on/off switch in Settings > LAN API.
-- Better readability: warning, error and accent colours now meet WCAG AA contrast in every theme.
-- Larger buttons (48dp) for easier tapping.
+From a title to your Jellyfin library, inside one app.
+- Discover: browse and search movies and series (Cinemeta by default, or any Stremio catalog addon).
+- Pick a movie, or one episode, several episodes or a whole season. Stream addons you add provide the torrent sources.
+- Transmission downloads only the files you asked for. Finished files are placed in the Movies / TV folders with the right names.
+- The download task and its files are removed after import (change this in Settings > Automation).
+- Subtitles are fetched from the subtitle addons you add, in the languages you choose, then Jellyfin scans the library.
+- Requests screen shows every title from searching to "In your library".
+- New Settings > Addons & Subtitles: catalog, stream and subtitle addons, preferred quality, subtitle languages. Stream and subtitle addons start empty.
+- Removed settings that no longer have a role: the LAN API and the Jellyfin-only mode.

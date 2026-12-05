@@ -186,13 +186,7 @@ public class MediaServiceManager implements ServiceLifecycleContract, ServiceReg
      * Cold-starts all previously running services on OS LMK revival in background.
      */
     public boolean isMediaStackEnabled() {
-        if (appContext == null) return true;
-        try {
-            android.content.SharedPreferences sp = appContext.getSharedPreferences("fishbowl", Context.MODE_PRIVATE);
-            return sp.getBoolean("media_stack_enabled", true);
-        } catch (Throwable t) {
-            return true;
-        }
+        return true;
     }
 
     public boolean isCompanionAutoStartEnabled() {

@@ -45,7 +45,5 @@ public class JellyarrApplication extends TermuxApplication {
         }
         // Stremio addon (in-process HTTP server), only when the user turned it on.
         try { com.jellyarr.app.services.StremioBridge.getInstance().startIfEnabled(context); } catch (Throwable ignored) {}
-        // Optional authenticated LAN API (off unless the user turns it on in Settings).
-        try { com.jellyarr.app.services.ServiceGateway.getInstance().startIfEnabled(context); } catch (Throwable ignored) {}
     }
 }

@@ -133,6 +133,8 @@ jobs:
           # Every build is a normal release (shown as "Latest"); the title says which channel it is.
           CHANNEL="${{ inputs.channel }}"
           LABEL="beta"
+          # A version without a pre-release suffix (2.0.0) is a stable release; 2.1.0-beta1 stays beta.
+          case "$JELLYARR_VERSION_NAME" in *-*) ;; *) LABEL="stable" ;; esac
           if [ "$CHANNEL" = "stable" ]; then LABEL="stable"; fi
           FLAGS="--latest"
           gh release create "$TAG" "$APK" "${APK}.sha256" \

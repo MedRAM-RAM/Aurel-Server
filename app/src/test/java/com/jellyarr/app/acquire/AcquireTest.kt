@@ -152,3 +152,17 @@ class AcquireTest {
         assertTrue(SubtitleFetcher.vttToSrt(vtt).contains("00:00:01,000 --> 00:00:02,500"))
     }
 }
+
+class RequestTextTest {
+    @Test fun summarizesRanges() {
+        val eps = listOf(1, 2, 3, 5).map { EpisodeKey(1, it) } + EpisodeKey(2, 1)
+        assertEquals("S01E01–E03, S01E05, S02E01", RequestText.summarize(eps))
+        assertEquals("", RequestText.summarize(emptyList()))
+    }
+
+    @Test fun futureEpisodes() {
+        assertTrue(RequestText.isFuture("2030-01-01T00:00:00.000Z", "2026-12-05"))
+        assertFalse(RequestText.isFuture("2020-01-01T00:00:00.000Z", "2026-12-05"))
+        assertFalse(RequestText.isFuture(null, "2026-12-05"))
+    }
+}
