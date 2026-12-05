@@ -39,7 +39,7 @@ jobs:
           fi
 
       - name: Checkout active development branch
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: feature/phase-3-aurora-ui
           fetch-depth: 0
@@ -124,7 +124,7 @@ jobs:
 
       - name: Checkout active development branch
         if: steps.gate.outputs.run_build == 'true'
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: feature/phase-3-aurora-ui
           fetch-depth: 0
