@@ -90,3 +90,6 @@ Development mode: autonomous, incremental, test-first where practical
 - Added `acquire/` (Kotlin): addon client and parsers, source picker, request store, pipeline, subtitle fetcher, `DiscoverView` (Discover + Requests tabs) and `AddonSettingsView` (Settings > Addons & Subtitles).
 - Removed the LAN API (`ServiceGateway`), the Jellyfin-only mode switch and the dead `movie_streamer_mode` flag.
 - Version 2.0.0 (versionCode 200000), stable. Validation: 15 JVM tests in `AcquireTest`; the flow has not run on a device yet.
+
+### 2026-12-05 — 2.0.1: Stremio & Nuvio section removed
+- Deleted the settings section; the Jellyarr addon (StremioBridge) and the Jellyfin subtitles plugin are always on. Addon address: ADDON row on Home. TorrServer can no longer be installed from the UI.

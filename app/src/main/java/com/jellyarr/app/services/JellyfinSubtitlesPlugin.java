@@ -38,7 +38,8 @@ public final class JellyfinSubtitlesPlugin {
     }
 
     /** Whether the plugin is installed and updated automatically when Jellyfin starts (on by default). */
-    public static boolean isAutoInstall(Context c) { return prefs(c).getBoolean("auto", true); }
+    /** The Jellyarr Subtitles plugin is always installed and kept current when Jellyfin starts. */
+    public static boolean isAutoInstall(Context c) { return true; }
 
     public static void setAutoInstall(Context c, boolean on) { prefs(c).edit().putBoolean("auto", on).apply(); }
 

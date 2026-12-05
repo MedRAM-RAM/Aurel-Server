@@ -9,7 +9,7 @@
 A home media server you carry in your pocket. Install one APK on an Android phone or TV box (ARM64) and it runs
 **Jellyfin** and **Transmission** natively, without root, containers or a cloud account.
 
-> **Version 2.0.0 (stable).** Builds are debug-signed, for sideload installs.
+> **Version 2.0.1 (stable).** Builds are debug-signed, for sideload installs.
 
 ## Download
 Get the newest APK from the [Releases page](https://github.com/MedRAM-RAM/Aurel-Server/releases)
@@ -33,7 +33,7 @@ The Home dashboard brings the server state, service controls, active download su
 |---|---|---|
 | **Jellyfin** | `8096` | Your library, playback and transcoding on every device |
 | **Transmission** | `9091` | The torrent downloader, with a native screen in the app |
-| Stremio addon | `7070` | Your Jellyfin library, catalogs and subtitles for Stremio and Nuvio |
+| Stremio addon | `7070` | Your Jellyfin library, catalogs and subtitles for Stremio and Nuvio; always on, address on Home |
 
 - **Title to library, in one app.** *Discover* browses and searches movies and series (Cinemeta by default, or any
   Stremio catalog addon). Choose a movie, episodes or a season; the stream addons you added supply torrent sources;

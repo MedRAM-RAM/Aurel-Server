@@ -62,5 +62,5 @@ torrent source, on purpose). Anything new or changed is Kotlin.
 - Compile: `./gradlew :app:compileDebugJavaWithJavac` (set `sdk.dir` in `local.properties`).
 - Tests: `./gradlew :app:testDebugUnitTest`.
 - Arabic UI strings: `app/src/main/assets/i18n_ar.json`; every new visible label needs an Arabic translation.
-- Stremio addon: `services/StremioBridge.java` (port 7070), serves Jellyfin catalogs, streams and subtitles to Stremio-compatible clients.
+- Stremio addon: `services/StremioBridge.java` (port 7070), serves Jellyfin catalogs, streams and subtitles to Stremio-compatible clients. Always on, no settings section (2.0.1); its address is the ADDON row on Home. The Jellyfin subtitles plugin is always auto-installed.
 - Transmission RPC: `services/TransmissionApi.java`; all blocking calls must run off the UI thread.

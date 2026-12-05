@@ -260,7 +260,8 @@ public final class StremioBridge {
         return CONFIGURE_PAGE + "#base=" + enc(base) + "&cfg=" + currentUrlSettings(c);
     }
 
-    public static boolean isEnabled(Context c) { return prefs(c).getBoolean("enabled", false); }
+    /** The library addon is always on: it is part of the server, with no switch. */
+    public static boolean isEnabled(Context c) { return true; }
 
     public static void setEnabled(Context c, boolean on) {
         prefs(c).edit().putBoolean("enabled", on).apply();
