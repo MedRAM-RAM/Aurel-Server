@@ -54,3 +54,12 @@ Aurel Server is the server half of the Aurel split: it runs Jellyfin and Transmi
 - Arabic UI strings: `app/src/main/assets/i18n_ar.json`; every new visible label needs an Arabic translation.
 - Stremio addon: `services/StremioBridge.java` (port 7070), serves Jellyfin catalogs, streams and subtitles to Stremio-compatible clients.
 - Transmission RPC: `services/TransmissionApi.java`; all blocking calls must run off the UI thread.
+
+## Android skills (permanent)
+- On every code, Gradle, test, UI or CI task, load `.claude/skills/android-dev-standards` first. It fixes the stack
+  (Views + UiKit, Java/Kotlin, manual DI, SharedPreferences, JUnit4 + Robolectric), routes to the right installed skill,
+  settles conflicts between skills and lists the checks to run before finishing.
+- Installed skills, their sources and pins: `docs/CLAUDE_SKILLS.md` and `tools/claude-skills/skills.lock.json`.
+  Refresh or verify with `python3 tools/claude-skills/sync_skills.py [--check]`. Do not edit vendored skills in place.
+- `scrolltide-ai-studio` is for websites only (`site/`); it never changes the app.
+- Commits that change only skills, docs or tooling end with `[skip ci]` (no APK with an unchanged version).

@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<script>document.documentElement.classList.add('js')</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Aurel Server: a home media server on your Android phone</title>
+<meta name="description" content="Jellyfin and Transmission run natively on one Android phone or TV box. No root, no containers, no cloud account.">
+<meta name="theme-color" content="#F4F3F8">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Instrument+Serif:ital@1&family=JetBrains+Mono:wght@400;500&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="https://unpkg.com/lenis@1.3.11/dist/lenis.css">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="nav">
+  <a class="nav__brand" href="#top" aria-label="Aurel Server, top of page">
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="10.5" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="12" cy="12" r="3.2" fill="var(--accent)"/></svg>
+    <span>Aurel Server</span>
+  </a>
+  <nav class="nav__links" aria-label="Sections">
+    <a href="#route" data-k="nav.how">How it works</a>
+    <a href="#services" data-k="nav.services">Services</a>
+    <button class="nav__lang" type="button" data-k="nav.lang" lang="ar">العربية</button>
+    <a class="pill pill--small" href="https://github.com/MedRAM-RAM/Aurel-Server/releases" data-k="nav.download" data-link="releases">Download</a>
+  </nav>
+</header>
+
+<main id="main">
+  <section class="hero" id="top" aria-labelledby="hero-title">
+    <div class="hero__copy">
+      <p class="eyebrow" data-k="hero.eyebrow">Home media server · Android ARM64</p>
+      <h1 id="hero-title"><span data-k="hero.h1a">Your phone is</span> <span data-k="hero.h1b">the</span> <em class="serif" data-k="hero.serif">server</em>.</h1>
+      <p class="lede" data-k="hero.sub">Jellyfin and Transmission run natively on one Android phone or TV box. No root, no containers, no cloud account.</p>
+      <div class="actions">
+        <a class="pill" href="https://github.com/MedRAM-RAM/Aurel-Server/releases" data-k="hero.cta" data-link="releases">Download the APK</a>
+        <a class="pill pill--ghost" href="#route" data-k="hero.cta2">See how it works</a>
+      </div>
+      <p class="note" data-k="hero.note">Beta · about 150 MB, the Jellyfin runtime is inside</p>
+    </div>
+
+    <figure class="status" aria-label="Example of the server status card in the app">
+      <div class="status__head">
+        <span class="status__title" data-k="status.title">Server</span>
+        <span class="chip"><span class="dot" aria-hidden="true"></span><span data-k="status.state">Running</span></span>
+      </div>
+      <dl class="status__rows">
+        <div><dt data-k="status.jellyfin">Jellyfin</dt><dd class="mono" dir="ltr">:8096</dd></div>
+        <div><dt data-k="status.transmission">Transmission</dt><dd class="mono" dir="ltr">:9091</dd></div>
+      </dl>
+      <p class="status__label" data-k="status.address">Address on this Wi-Fi</p>
+      <p class="status__addr mono" dir="ltr">192.168.1.24:8096</p>
+      <div class="status__dl">
+        <div class="status__dlhead"><span data-k="status.active">Downloading</span><span class="mono" dir="ltr">62%</span></div>
+        <div class="bar" aria-hidden="true"><span style="width:62%"></span></div>
+      </div>
+    </figure>
+  </section>
+
+  <section class="stage" id="route" aria-labelledby="route-title">
+    <div class="stage__pin">
+      <div class="route__head">
+        <p class="eyebrow" data-k="route.eyebrow">From link to library</p>
+        <h2 id="route-title" data-k="route.title">One file, four stops</h2>
+      </div>
+      <p class="readout" aria-hidden="true"><span data-k="route.readout">Downloaded</span> <bdi dir="ltr"><span class="gb">0.0</span> / 4.2 GB</bdi></p>
+
+      <svg class="route route--wide" viewBox="0 0 1200 400" role="img" aria-label="A download travels from a magnet link to Transmission, to the organizer, to Jellyfin.">
+        <g class="ghost" fill="none" stroke="currentColor" stroke-opacity="0.16" stroke-width="1.5" stroke-dasharray="3 7">
+          <path d="M40 260 L170 260"/><path d="M170 260 C 280 260, 360 140, 480 140"/><path d="M480 140 C 610 140, 660 280, 790 280"/><path d="M790 280 C 920 280, 960 160, 1090 160"/>
+        </g>
+        <g class="legs" fill="none" stroke-width="2.5" stroke-linecap="round">
+          <path pathLength="1" d="M40 260 L170 260"/>
+          <path pathLength="1" d="M170 260 C 280 260, 360 140, 480 140"/>
+          <path pathLength="1" d="M480 140 C 610 140, 660 280, 790 280"/>
+          <path pathLength="1" d="M790 280 C 920 280, 960 160, 1090 160"/>
+        </g>
+        <g class="nodes">
+          <g transform="translate(170 260)"><circle r="11"/><text y="44" text-anchor="middle" data-k="route.nodes.0">Magnet</text></g>
+          <g transform="translate(480 140)"><circle r="11"/><text y="-28" text-anchor="middle" data-k="route.nodes.1">Transmission</text><text class="port" y="44" text-anchor="middle">:9091</text></g>
+          <g transform="translate(790 280)"><circle r="11"/><text y="44" text-anchor="middle" data-k="route.nodes.2">Organizer</text></g>
+          <g transform="translate(1090 160)"><circle r="11"/><text y="-28" text-anchor="middle" data-k="route.nodes.3">Jellyfin</text><text class="port" y="44" text-anchor="middle">:8096</text></g>
+        </g>
+        <g class="rider" aria-hidden="true"><circle r="14" class="rider__halo"/><circle r="5"/></g>
+      </svg>
+
+      <svg class="route route--tall" viewBox="0 0 400 560" role="img" aria-label="A download travels from a magnet link to Transmission, to the organizer, to Jellyfin.">
+        <g class="ghost" fill="none" stroke="currentColor" stroke-opacity="0.16" stroke-width="1.5" stroke-dasharray="3 7">
+          <path d="M200 10 L200 70"/><path d="M200 70 C 200 140, 100 140, 100 210"/><path d="M100 210 C 100 300, 300 300, 300 360"/><path d="M300 360 C 300 440, 200 440, 200 510"/>
+        </g>
+        <g class="legs" fill="none" stroke-width="3" stroke-linecap="round">
+          <path pathLength="1" d="M200 10 L200 70"/>
+          <path pathLength="1" d="M200 70 C 200 140, 100 140, 100 210"/>
+          <path pathLength="1" d="M100 210 C 100 300, 300 300, 300 360"/>
+          <path pathLength="1" d="M300 360 C 300 440, 200 440, 200 510"/>
+        </g>
+        <g class="nodes">
+          <g transform="translate(200 70)"><circle r="12"/><text x="26" y="7" data-k="route.nodes.0">Magnet</text></g>
+          <g transform="translate(100 210)"><circle r="12"/><text x="26" y="7" data-k="route.nodes.1">Transmission</text></g>
+          <g transform="translate(300 360)"><circle r="12"/><text x="-26" y="7" text-anchor="end" data-k="route.nodes.2">Organizer</text></g>
+          <g transform="translate(200 510)"><circle r="12"/><text x="26" y="7" data-k="route.nodes.3">Jellyfin</text></g>
+        </g>
+        <g class="rider" aria-hidden="true"><circle r="15" class="rider__halo"/><circle r="5.5"/></g>
+      </svg>
+
+      <div class="route__foot">
+        <ol class="steps" aria-hidden="true"><li></li><li></li><li></li><li></li></ol>
+        <div class="step" aria-live="polite">
+          <p class="step__k mono">01</p>
+          <div>
+            <h3 class="step__title">Add</h3>
+            <p class="step__body">Paste a magnet link or open a .torrent. Transmission takes it on port 9091.</p>
+          </div>
+        </div>
+        <p class="file mono" dir="ltr" aria-hidden="true"><span class="file__name">the.quiet.harbour.2023.1080p.web.mkv</span></p>
+      </div>
+      <div class="apron" aria-hidden="true"></div>
+    </div>
+  </section>
+
+  <noscript>
+    <section class="section">
+      <ol class="setup">
+        <li>Add: paste a magnet link or open a .torrent. Transmission takes it on port 9091.</li>
+        <li>Download: the file lands in Downloads/movies or Downloads/series on the phone.</li>
+        <li>Organize: the file is copied into Movies/ or TV/ every 10 minutes, or by hand with a preview and undo.</li>
+        <li>Watch: Jellyfin rescans on port 8096. Play it in the app, or on any screen on the same Wi-Fi.</li>
+      </ol>
+    </section>
+  </noscript>
+
+  <section class="section" id="services" aria-labelledby="services-title">
+    <p class="eyebrow" data-reveal data-k="services.eyebrow">What runs on the phone</p>
+    <h2 id="services-title" data-reveal data-k="services.title">Two services, one account</h2>
+    <ul class="cards">
+      <li class="card" data-reveal style="--i:0"><p class="card__port mono" dir="ltr">8096</p><h3 data-k="services.items.0.name">Jellyfin</h3><p data-k="services.items.0.body">Your library, playback and transcoding. Unpacked from the app on first launch.</p></li>
+      <li class="card" data-reveal style="--i:1"><p class="card__port mono" dir="ltr">9091</p><h3 data-k="services.items.1.name">Transmission</h3><p data-k="services.items.1.body">The torrent client, with its own screen in the app.</p></li>
+      <li class="card card--quiet" data-reveal style="--i:2"><p class="card__port mono" dir="ltr">7071</p><h3 data-k="services.items.2.name">LAN API</h3><p data-k="services.items.2.body">Optional and off by default. Health and Transmission control for your own scripts.</p></li>
+    </ul>
+  </section>
+
+  <section class="section split" aria-labelledby="setup-title">
+    <div>
+      <p class="eyebrow" data-reveal data-k="setup.eyebrow">First launch</p>
+      <h2 id="setup-title" data-reveal data-k="setup.title">One setup, on Wi-Fi</h2>
+      <ol class="setup">
+        <li data-reveal style="--i:0" data-k="setup.steps.0">Allow storage. Battery and notification access keep it running.</li>
+        <li data-reveal style="--i:1" data-k="setup.steps.1">Pick one username and password for Jellyfin and Transmission.</li>
+        <li data-reveal style="--i:2" data-k="setup.steps.2">Jellyfin installs from the app; Transmission downloads.</li>
+        <li data-reveal style="--i:3" data-k="setup.steps.3">Both start, folders are linked, and you land on your server address.</li>
+      </ol>
+      <p class="note" data-reveal data-k="setup.tip">Keep the phone charging while it installs.</p>
+    </div>
+    <div>
+      <p class="eyebrow" data-reveal data-k="folders.eyebrow">Where files go</p>
+      <h2 data-reveal data-k="folders.title">Folders you can read</h2>
+      <pre class="tree mono" data-reveal dir="ltr" aria-label="Folder layout">JellyarrMedia/
+├── Movies/        <span>Jellyfin movies</span>
+├── TV/            <span>Jellyfin TV shows</span>
+└── Downloads/
+    ├── movies/    <span>Transmission</span>
+    ├── series/    <span>Transmission</span>
+    └── torrents/</pre>
+    </div>
+  </section>
+
+  <section class="close" aria-labelledby="close-word">
+    <div class="close__inner">
+      <p class="close__fit"><span class="wordmark" id="close-word" data-k="close.word">AUREL SERVER</span></p>
+      <div class="close__row">
+        <p data-k="close.line">Free and open source under GPLv3. Debug-signed beta builds for sideloading.</p>
+        <div class="actions">
+          <a class="pill pill--light" href="https://github.com/MedRAM-RAM/Aurel-Server/releases" data-k="close.cta" data-link="releases">Get the latest build</a>
+          <a class="pill pill--ghost-light" href="https://github.com/MedRAM-RAM/Aurel-Server" data-k="close.source" data-link="source">Source on GitHub</a>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script src="content.js"></script>
+<script src="https://unpkg.com/lenis@1.3.11/dist/lenis.min.js" defer></script>
+<script src="main.js" defer></script>
+</body>
+</html>
