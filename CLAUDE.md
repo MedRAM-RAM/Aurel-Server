@@ -13,7 +13,22 @@ imports with `OrganizePlanner`/`OrganizeExecutor` using the request's title/year
 removes the torrent per Settings > Automation ("After a download is in the library", default: delete task and files) →
 subtitles from the user's subtitle addons (`SubtitleFetcher`, saved next to the video) → Jellyfin rescan.
 Addons live in `AddonStore`: catalog (default Cinemeta, replaceable), stream and subtitle (empty by default; no built-in
-torrent source, on purpose). Anything new or changed is Kotlin.
+torrent source for automatic downloads, on purpose). Anything new or changed is Kotlin.
+
+## Discover screens (2.1.0, modeled on nzb360's Radarr/Sonarr flow)
+- `DiscoverView` is the shell: icon tabs Discover / Upcoming / Requests, a page stack (Back pops), Discover settings
+  (`DiscoverPrefs`, prefs file `aurel_discover`). Pages: `HomePage` (live search, hero, rows, genres, "on the way"),
+  `BrowsePage` (see all, genre filter, paging with `skip`), `TitlePage` (details, cast, trailer, episodes with quick
+  choices, follow, more like this), `ReleasePage` (manual pick), `UpcomingPage` (air dates), `RequestsPage`,
+  `GuidePage` (how it works + readiness; opens once on first visit). Shared builders: `DiscoverUi`.
+- Data: `DiscoverRepository` (rows cached in memory and `cache/discover`, metas, Jellyfin IMDb ids via
+  `JellyfinLibraryClient.imdbIds`, releases). Title state = requests + Jellyfin library (`TitleState`).
+- Manual pick: `AcquisitionPipeline.requestRelease` starts a request with the chosen torrent (skips the source search).
+  The public indexes (`services/TorrentSearch`) are only offered in the manual pick, behind Discover settings >
+  Search public indexes; automatic downloads stay addon-only.
+- Follow: `FollowStore` (`files/follows.json`); `AcquisitionPipeline.tick` requests newly released episodes every 6 h.
+  Episodes already out when following starts count as known (no surprise bulk download).
+- Keep `DiscoverTest` and `AcquireTest` green.
 
 ## Finished downloads (anything not from a request)
 `services/AutoImport` (every 10 minutes) and `OrganizeScreen` (Media tab, ORGANIZE FILES) identify finished video files with `MediaNameParser`, plan them with `OrganizePlanner`, copy them with `OrganizeExecutor` into Movies / TV and ask Jellyfin to rescan. Download folders: `Downloads/movies`, `Downloads/series`, `Downloads/torrents`. `AutoImport` skips torrents that belong to an open request.

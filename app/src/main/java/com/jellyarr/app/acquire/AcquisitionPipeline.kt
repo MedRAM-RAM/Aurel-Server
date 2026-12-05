@@ -30,6 +30,8 @@ object AcquisitionPipeline {
 
     private val lock = Any()
     @Volatile private var store: RequestStore? = null
+    @Volatile private var follows: FollowStore? = null
+    private const val FOLLOW_CHECK_MS = 6 * 60 * 60_000L
 
     @JvmStatic
     fun store(c: Context): RequestStore {
@@ -37,6 +39,49 @@ object AcquisitionPipeline {
         synchronized(lock) {
             return store ?: RequestStore(File(c.applicationContext.filesDir, "requests.json")).also { store = it }
         }
+    }
+
+    @JvmStatic
+    fun follows(c: Context): FollowStore {
+        follows?.let { return it }
+        synchronized(lock) {
+            return follows ?: FollowStore(File(c.applicationContext.filesDir, "follows.json")).also { follows = it }
+        }
+    }
+
+    /**
+     * Follows a series: from now on each newly released episode is requested by itself. Episodes released before
+     * today count as known (the user picks those by hand), so following never starts a big download on its own.
+     */
+    @JvmStatic
+    fun follow(c: Context, meta: Meta) {
+        val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+        val known = FollowStore.newlyReleased(meta.videos, emptySet(), today).map { FollowStore.key(it) }.toMutableSet()
+        val p = meta.preview
+        follows(c).follow(Followed(p.id, p.name, p.year, p.poster, known, System.currentTimeMillis()))
+    }
+
+    @JvmStatic
+    fun unfollow(c: Context, imdbId: String) = follows(c).unfollow(imdbId)
+
+    /**
+     * A request with a release the user picked (the manual search): it skips the source search and starts the
+     * download at once. An open request for exactly the same movie or episodes is replaced. If the picked release fails, Try again falls
+     * back to the automatic search.
+     */
+    @JvmStatic
+    fun requestRelease(c: Context, meta: MetaPreview, wanted: List<EpisodeKey>, magnet: String, infoHash: String, fileIdx: Int?): MediaRequest {
+        val s = store(c)
+        val eps = if (meta.type == "movie") emptyList() else wanted
+        // replace only a request for exactly the same thing; one that also covers other episodes keeps running
+        s.existing(meta.id, eps)?.let { old ->
+            if (old.status != RequestStatus.DONE && old.wanted.toSet() == eps.toSet()) cancel(c, old.id)
+        }
+        val r = s.add(meta.id, meta.type, meta.name, meta.year, meta.poster, eps)
+        r.jobs = mutableListOf(Job(infoHash.lowercase(), magnet, eps, listOfNotNull(fileIdx)))
+        r.status = RequestStatus.DOWNLOADING
+        s.save(r)
+        return r
     }
 
     /** What the user can ask for: a movie, or episodes of a series. */
@@ -76,12 +121,34 @@ object AcquisitionPipeline {
             .map { File(it.downloadDir, it.torrentName).absolutePath } }
 
     @JvmStatic
-    fun hasWork(c: Context): Boolean = store(c).active().isNotEmpty()
+    fun hasWork(c: Context): Boolean =
+        store(c).active().isNotEmpty() || follows(c).due(System.currentTimeMillis(), FOLLOW_CHECK_MS)
+
+    /** Requests the episodes of followed series released since the last look. At most every six hours per series. */
+    private fun checkFollows(c: Context) {
+        val f = follows(c)
+        val now = System.currentTimeMillis()
+        if (!f.due(now, FOLLOW_CHECK_MS)) return
+        val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+        val catalogs = AddonStore.list(c, AddonRole.CATALOG)
+        for (s in f.all().filter { now - it.checkedAt >= FOLLOW_CHECK_MS }) {
+            val meta = catalogs.firstNotNullOfOrNull { StremioAddonClient.meta(it, "series", s.imdbId) }
+            s.checkedAt = now
+            if (meta == null) continue
+            val fresh = FollowStore.newlyReleased(meta.videos, s.known, today)
+            if (fresh.isNotEmpty()) {
+                request(c, MetaPreview(s.imdbId, "series", s.title, s.year, s.poster, null, null), fresh)
+                fresh.forEach { s.known.add(FollowStore.key(it)) }
+            }
+        }
+        f.save()
+    }
 
     @JvmStatic
     fun tick(c: Context) {
         val app = c.applicationContext
         synchronized(lock) {
+            runCatching { checkFollows(app) }.onFailure { Log.w(TAG, "follow check: ${it.message}") }
             val s = store(app)
             for (r in s.active()) {
                 try {

@@ -716,6 +716,33 @@ public final class JellyfinLibraryClient {
         }
     }
 
+    /**
+     * IMDb ids ("tt…") of every movie and series in the library, lower-cased. Discover uses them to mark titles that
+     * are already there. Blocking.
+     */
+    public static java.util.Set<String> imdbIds(Context ctx) throws ApiException {
+        try {
+            String uid = queryUserId(ctx);
+            JSONArray arr = new JSONObject(get(ctx, "/Items?userId=" + enc(uid)
+                    + "&IncludeItemTypes=Movie,Series&Recursive=true&Fields=ProviderIds"
+                    + "&EnableImageTypes=None&EnableUserData=false&EnableTotalRecordCount=false")).optJSONArray("Items");
+            java.util.Set<String> out = new java.util.HashSet<>();
+            if (arr == null) return out;
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.optJSONObject(i);
+                JSONObject ids = o == null ? null : o.optJSONObject("ProviderIds");
+                if (ids == null) continue;
+                String imdb = ids.optString("Imdb", ids.optString("IMDB", ""));
+                if (imdb.startsWith("tt")) out.add(imdb.toLowerCase(Locale.ROOT));
+            }
+            return out;
+        } catch (ApiException e) {
+            throw e;
+        } catch (Throwable t) {
+            throw unexpected(t);
+        }
+    }
+
     public static List<LibItem> series(Context ctx) throws ApiException {
         try {
             String uid = queryUserId(ctx);

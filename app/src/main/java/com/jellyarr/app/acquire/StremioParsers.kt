@@ -32,13 +32,19 @@ object StremioParsers {
                 val c = a.optJSONObject(i) ?: continue
                 var searchable = false
                 var required = false
+                var genreRequired = false
+                val genres = ArrayList<String>()
+                c.optJSONArray("genres")?.let { g -> genres.addAll(strings(g)) }
                 c.optJSONArray("extra")?.let { ex ->
                     for (j in 0 until ex.length()) {
                         val e = ex.optJSONObject(j) ?: continue
                         if (e.optString("name") == "search") {
                             searchable = true
                             if (e.optBoolean("isRequired")) required = true
-                        } else if (e.optBoolean("isRequired") && e.optString("name") != "genre") required = true
+                        } else if (e.optString("name") == "genre") {
+                            if (genres.isEmpty()) genres.addAll(strings(e.optJSONArray("options")))
+                            if (e.optBoolean("isRequired")) genreRequired = true
+                        } else if (e.optBoolean("isRequired")) required = true
                     }
                 }
                 c.optJSONArray("extraRequired")?.let { er ->
@@ -47,7 +53,8 @@ object StremioParsers {
                 c.optJSONArray("extraSupported")?.let { es ->
                     for (j in 0 until es.length()) if (es.optString(j) == "search") searchable = true
                 }
-                cats.add(CatalogDef(c.optString("type"), c.optString("id"), c.optString("name", c.optString("id")), searchable, required))
+                cats.add(CatalogDef(c.optString("type"), c.optString("id"), c.optString("name", c.optString("id")), searchable, required,
+                    genres, genreRequired && genres.isNotEmpty()))
             }
         }
         AddonManifest(o.optString("name", ""), res, types, cats)
@@ -79,12 +86,14 @@ object StremioParsers {
 
     private fun preview(m: JSONObject, id: String, name: String, type: String): MetaPreview {
         val year = yearRe.find(m.optString("releaseInfo", m.optString("year", "")))?.value?.toInt() ?: 0
-        val rating = m.optString("imdbRating", "").takeIf { it.isNotEmpty() }
+        val rating = m.optString("imdbRating", "").takeIf { it.isNotEmpty() && it != "0" }
         return MetaPreview(
             id, type, name, year,
             m.optString("poster", "").takeIf { it.isNotEmpty() },
             m.optString("description", "").takeIf { it.isNotEmpty() },
             rating,
+            m.optString("background", "").takeIf { it.isNotEmpty() },
+            strings(m.optJSONArray("genres")),
         )
     }
 
@@ -110,10 +119,50 @@ object StremioParsers {
                 val n = e.optInt("episode", e.optInt("number", -1))
                 if (s < 0 || n < 0) continue
                 vids.add(Video(s, n, e.optString("title", e.optString("name", "")).takeIf { it.isNotEmpty() },
-                    e.optString("released", "").takeIf { it.isNotEmpty() }))
+                    e.optString("released", e.optString("firstAired", "")).takeIf { it.isNotEmpty() },
+                    e.optString("overview", e.optString("description", "")).takeIf { it.isNotEmpty() },
+                    e.optString("thumbnail", "").takeIf { it.isNotEmpty() }))
             }
         }
-        return Meta(preview(m, id, name, m.optString("type", type).ifEmpty { type }), genres, vids)
+        return Meta(preview(m, id, name, m.optString("type", type).ifEmpty { type }), genres, vids, details(m))
+    }
+
+    private fun strings(a: JSONArray?): List<String> {
+        if (a == null) return emptyList()
+        return (0 until a.length()).mapNotNull { a.optString(it).trim().takeIf { s -> s.isNotEmpty() } }
+    }
+
+    /** People from a plain list, or from Cinemeta's "links" (category Cast / Directors / Writers) when the list is absent. */
+    private fun people(m: JSONObject, key: String, category: String): List<String> {
+        strings(m.optJSONArray(key)).takeIf { it.isNotEmpty() }?.let { return it }
+        val links = m.optJSONArray("links") ?: return emptyList()
+        return (0 until links.length()).mapNotNull { links.optJSONObject(it) }
+            .filter { it.optString("category").equals(category, ignoreCase = true) }
+            .map { it.optString("name") }.filter { it.isNotEmpty() }
+    }
+
+    private fun details(m: JSONObject): MetaDetails {
+        fun str(k: String) = m.optString(k, "").trim().takeIf { it.isNotEmpty() && it != "null" }
+        var trailer: String? = null
+        m.optJSONArray("trailerStreams")?.let { a ->
+            for (i in 0 until a.length()) { trailer = a.optJSONObject(i)?.optString("ytId")?.takeIf { it.isNotEmpty() }; if (trailer != null) break }
+        }
+        if (trailer == null) m.optJSONArray("trailers")?.let { a ->
+            for (i in 0 until a.length()) { trailer = a.optJSONObject(i)?.optString("source")?.takeIf { it.isNotEmpty() }; if (trailer != null) break }
+        }
+        return MetaDetails(
+            runtime = str("runtime"),
+            releaseInfo = str("releaseInfo"),
+            status = str("status"),
+            country = str("country"),
+            language = str("language"),
+            awards = str("awards"),
+            director = people(m, "director", "Directors"),
+            writer = people(m, "writer", "Writers"),
+            cast = people(m, "cast", "Cast"),
+            trailer = trailer,
+            logo = str("logo"),
+        )
     }
 
     /** Only the streams that are torrents (an info hash, or a magnet link). */
