@@ -24,4 +24,8 @@ phone 390x844, English and Arabic, with and without reduced motion.
 
 ## Publish
 
-Not deployed yet. Any static host works (GitHub Pages from a `site/` folder, or copy the folder into a Pages repository).
+Live at https://aurel.medram.win, served by GitHub Pages from `MedRAM-RAM/aurel.github.io` (branch `main`, workflow
+`pages.yml`, `CNAME` aurel.medram.win). DNS (Cloudflare, zone medram.win): `aurel` CNAME `medram-ram.github.io`, DNS only.
+
+That repository holds a copy of this folder's `index.html`, `styles.css`, `main.js`, `content.js` and `favicon.svg`. To
+publish a change, edit it here, copy those files over, and push to `main` there; the deploy takes about a minute.
