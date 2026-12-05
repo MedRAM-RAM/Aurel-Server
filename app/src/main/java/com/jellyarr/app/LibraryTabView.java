@@ -24,10 +24,13 @@ import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.core.view.ViewCompat;
+
 import com.jellyarr.app.services.JellyfinLibraryClient;
 import com.jellyarr.app.services.LibraryAutoDelete;
 import com.jellyarr.app.services.LibraryPrefs;
 import com.jellyarr.app.services.MediaServiceManager;
+import com.jellyarr.app.services.TransmissionApi;
 
 import java.net.InetSocketAddress;
 import java.net.Socket;
@@ -55,7 +58,8 @@ public final class LibraryTabView {
     private static final int MODE_SERIES = 1;
     private static final int MODE_RECENT = 2;
     private static final int MODE_AUTO = 3;
-    private static final String[] MODE_NAMES = {"Movies", "Series", "Recently watched", "Auto-delete"};
+    private static final int MODE_ADD = 4;
+    private static final String[] MODE_NAMES = {"Movies", "Series", "Recently watched", "Auto-delete", "Add"};
     private static final int LIST_CHUNK = 60;
 
     private interface Job<T> { T run() throws Exception; }
@@ -145,6 +149,7 @@ public final class LibraryTabView {
         updateHeader();
         if (mode == MODE_AUTO) renderAutoDelete();
         else if (mode == MODE_RECENT) loadRecent();
+        else if (mode == MODE_ADD) renderAdd();
         else loadBrowse();
     }
 
@@ -164,9 +169,15 @@ public final class LibraryTabView {
 
     private void renderNav() {
         chipRow.removeAllViews();
+        final String[] symbols = {"▣", "▤", "◷", "⌫", "+"};
         for (int i = 0; i < MODE_NAMES.length; i++) {
             final int idx = i;
-            TextView chip = UiKit.chip(act, tr(MODE_NAMES[i]), idx == mode);
+            TextView chip = UiKit.chip(act, symbols[i], idx == mode);
+            chip.setContentDescription(tr(MODE_NAMES[i]));
+            chip.setTextSize(17f);
+            chip.setGravity(Gravity.CENTER);
+            chip.setMinWidth(dp(44));
+            ViewCompat.setTooltipText(chip, tr(MODE_NAMES[i]));
             chip.setOnClickListener(v -> {
                 if (idx == mode && level == 0) {
                     scroll.smoothScrollTo(0, 0);
@@ -438,6 +449,185 @@ public final class LibraryTabView {
         }
     }
 
+    // ================================================================== add media
+
+    /**
+     * Lightweight acquisition entry point. It deliberately uses the existing local
+     * Transmission daemon rather than inventing a remote catalogue/search provider.
+     */
+    private void renderAdd() {
+        content.removeAllViews();
+        // Aurora acquisition hero: a clear entry point with a compact format legend.
+        LinearLayout intro = UiKit.card(act);
+        android.graphics.drawable.GradientDrawable auroraRail = new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[]{AppTheme.accent(), AppTheme.mix(AppTheme.accent(), 0xFF8B5CF6, 0.52f)});
+        auroraRail.setCornerRadius(dp(3));
+        View rail = new View(act);
+        rail.setBackground(auroraRail);
+        LinearLayout.LayoutParams railLp = new LinearLayout.LayoutParams(-1, dp(3));
+        railLp.bottomMargin = dp(14);
+        intro.addView(rail, railLp);
+        LinearLayout introRow = UiKit.row(act);
+        TextView addMark = UiKit.text(act, "＋", 27f, AppTheme.onAccentContainer(), android.graphics.Typeface.DEFAULT_BOLD);
+        addMark.setGravity(Gravity.CENTER);
+        addMark.setBackground(UiKit.shape(act, AppTheme.accentContainer(), 0, 14));
+        introRow.addView(addMark, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        LinearLayout introCopy = UiKit.column(act);
+        introCopy.setPadding(dp(12), 0, 0, 0);
+        introCopy.addView(UiKit.title(act, tr("Add media")));
+        TextView introHint = UiKit.caption(act, tr("Add directly to your local download queue"));
+        introHint.setPadding(0, dp(3), 0, 0);
+        introCopy.addView(introHint);
+        introRow.addView(introCopy, new LinearLayout.LayoutParams(0, -2, 1f));
+        intro.addView(introRow);
+        LinearLayout formats = UiKit.row(act);
+        formats.setGravity(Gravity.CENTER_VERTICAL);
+        formats.setPadding(0, dp(16), 0, 0);
+        String[][] formatItems = {
+                {"↗", tr("Magnet")},
+                {"⇩", tr("Torrent URL")},
+                {"⌗", tr("Info hash")}
+        };
+        for (int i = 0; i < formatItems.length; i++) {
+            LinearLayout tile = UiKit.column(act);
+            tile.setGravity(Gravity.CENTER);
+            tile.setPadding(dp(4), dp(9), dp(4), dp(9));
+            tile.setBackground(UiKit.shape(act,
+                    i == 0 ? AppTheme.accentContainer() : AppTheme.inner(),
+                    i == 0 ? AppTheme.withAlpha(AppTheme.accent(), 0x45) : AppTheme.outline(), 12));
+            TextView glyph = UiKit.text(act, formatItems[i][0], 19f,
+                    i == 0 ? AppTheme.onAccentContainer() : AppTheme.textSecondary(), UiKit.BOLD);
+            glyph.setGravity(Gravity.CENTER);
+            tile.addView(glyph);
+            TextView label = UiKit.caption(act, formatItems[i][1]);
+            label.setGravity(Gravity.CENTER);
+            label.setTextSize(10.5f);
+            label.setPadding(0, dp(3), 0, 0);
+            tile.addView(label);
+            LinearLayout.LayoutParams tileLp = new LinearLayout.LayoutParams(0, -2, 1f);
+            if (i > 0) tileLp.setMarginStart(dp(7));
+            formats.addView(tile, tileLp);
+        }
+        intro.addView(formats);
+        content.addView(intro);
+
+        LinearLayout card = UiKit.card(act);
+        LinearLayout sourceHeading = UiKit.row(act);
+        TextView sourceGlyph = UiKit.text(act, "⌁", 22f, AppTheme.accent(), UiKit.BOLD);
+        sourceGlyph.setGravity(Gravity.CENTER);
+        sourceGlyph.setBackground(UiKit.shape(act, AppTheme.accentContainer(), 0, 10));
+        sourceHeading.addView(sourceGlyph, new LinearLayout.LayoutParams(dp(38), dp(38)));
+        LinearLayout sourceCopy = UiKit.column(act);
+        sourceCopy.setPadding(dp(10), 0, 0, 0);
+        sourceCopy.addView(UiKit.subtitle(act, tr("Source links")));
+        TextView sourceHint = UiKit.caption(act, tr("Paste magnet links, torrent URLs or info hashes. One item per line."));
+        sourceHint.setPadding(0, dp(2), 0, 0);
+        sourceCopy.addView(sourceHint);
+        sourceHeading.addView(sourceCopy, new LinearLayout.LayoutParams(0, -2, 1f));
+        card.addView(sourceHeading);
+
+        final EditText links = UiKit.input(act, "magnet:?xt=urn:btih:…");
+        links.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                | InputType.TYPE_TEXT_VARIATION_URI | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        links.setSingleLine(false);
+        links.setHorizontallyScrolling(false);
+        links.setMinLines(4);
+        links.setMaxLines(8);
+        links.setGravity(Gravity.TOP | Gravity.START);
+        // Magnet URIs and info hashes are machine text; keep their cursor and punctuation LTR in Arabic.
+        links.setTextDirection(View.TEXT_DIRECTION_LTR);
+        links.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        links.setTextSize(13f);
+        links.setTypeface(android.graphics.Typeface.MONOSPACE);
+        LinearLayout.LayoutParams linksLp = new LinearLayout.LayoutParams(-1, -2);
+        linksLp.topMargin = dp(12);
+        card.addView(links, linksLp);
+
+        final EditText folder = UiKit.input(act, tr("Download folder (optional)"));
+        folder.setSingleLine(true);
+        folder.setTextDirection(View.TEXT_DIRECTION_LTR);
+        folder.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        folder.setText(MediaStorageManager.getInstance(act).getMovieDownloadsDir().getAbsolutePath());
+        LinearLayout.LayoutParams folderLp = new LinearLayout.LayoutParams(-1, -2);
+        folderLp.topMargin = dp(10);
+        card.addView(folder, folderLp);
+
+        final Switch paused = new Switch(act);
+        paused.setText(tr("Start paused"));
+        paused.setTextColor(AppTheme.text());
+        paused.setPadding(0, dp(8), 0, dp(8));
+        card.addView(paused);
+
+        Button paste = UiKit.outline(act, tr("Paste"), v -> {
+            android.content.ClipboardManager clipboard =
+                    (android.content.ClipboardManager) act.getSystemService(Activity.CLIPBOARD_SERVICE);
+            if (clipboard == null || !clipboard.hasPrimaryClip()) {
+                toast(tr("Clipboard is empty."));
+                return;
+            }
+            CharSequence value = clipboard.getPrimaryClip().getItemAt(0).coerceToText(act);
+            if (value == null || value.toString().trim().isEmpty()) {
+                toast(tr("Clipboard is empty."));
+                return;
+            }
+            String current = links.getText().toString().trim();
+            links.setText(current.isEmpty() ? value : current + "\n" + value);
+            links.setSelection(links.length());
+        });
+        Button add = UiKit.primary(act, tr("Add to downloads"), null);
+        add.setOnClickListener(v -> {
+            final List<String> entries;
+            try {
+                entries = TorrentInputParser.parseLines(links.getText().toString());
+            } catch (IllegalArgumentException invalidInput) {
+                toast(tr(invalidInput.getMessage()));
+                return;
+            }
+            final String destination = folder.getText().toString().trim();
+            final boolean startPaused = paused.isChecked();
+            setBusy(add, true);
+            this.<String>async(() -> {
+                TransmissionApi api = TransmissionApi.get(act);
+                int added = 0, duplicate = 0;
+                for (String item : entries) {
+                    org.json.JSONObject result = api.torrentAdd(item, null, destination, startPaused);
+                    if (result.has("torrent-duplicate")) duplicate++;
+                    else added++;
+                }
+                return added + "|" + duplicate;
+            }, result -> {
+                setBusy(add, false);
+                String[] counts = result.split("\\|");
+                int addedCount = Integer.parseInt(counts[0]);
+                int duplicateCount = Integer.parseInt(counts[1]);
+                toast(trf("{0} added · {1} already present", addedCount, duplicateCount));
+                if (addedCount > 0) links.setText("");
+            }, error -> {
+                setBusy(add, false);
+                toast(firstLine(error));
+            });
+        });
+        LinearLayout.LayoutParams buttonsLp = new LinearLayout.LayoutParams(-1, -2);
+        buttonsLp.topMargin = dp(8);
+        card.addView(UiKit.buttonRow(act, paste, add), buttonsLp);
+        content.addView(card);
+
+        LinearLayout note = UiKit.row(act);
+        note.setGravity(Gravity.CENTER_VERTICAL);
+        TextView infoMark = UiKit.text(act, "i", 13f, AppTheme.onAccentContainer(), UiKit.BOLD);
+        infoMark.setGravity(Gravity.CENTER);
+        infoMark.setBackground(UiKit.shape(act, AppTheme.accentContainer(), 0, UiKit.R_PILL));
+        note.addView(infoMark, new LinearLayout.LayoutParams(dp(22), dp(22)));
+        TextView info = UiKit.caption(act, tr("Downloads are handled by the local Transmission service. Completed files remain available to the existing Jellyfin library workflow."));
+        info.setPadding(dp(9), 0, 0, 0);
+        note.addView(info, new LinearLayout.LayoutParams(0, -2, 1f));
+        LinearLayout.LayoutParams noteLp = new LinearLayout.LayoutParams(-1, -2);
+        noteLp.topMargin = dp(10);
+        content.addView(note, noteLp);
+
+    }
+
     // ================================================================== browse
 
     private void loadBrowse() {
@@ -525,7 +715,7 @@ public final class LibraryTabView {
         int n = Math.min(list.size(), listLimit);
         boolean posters = !(mode == MODE_SERIES && level == 2);
         for (int i = 0; i < n; i++) {
-            if (i > 0) card.addView(separator(posters ? 64 : 12));
+            if (i > 0) card.addView(separator(posters ? 76 : 12));
             card.addView(browseRow(list.get(i), posters));
         }
         rowsBox.addView(card);
@@ -611,11 +801,12 @@ public final class LibraryTabView {
     private View itemRow(final JellyfinLibraryClient.LibItem item, String title, String meta, String imageItemId,
                          String imageTag, final Runnable open, boolean watchedBadge) {
         LinearLayout row = UiKit.row(act);
-        row.setPadding(dp(12), dp(12), dp(12), dp(12));
+        row.setPadding(dp(12), dp(10), dp(10), dp(10));
+        row.setMinimumHeight(dp(imageItemId != null ? 112 : 64));
         row.setBackground(UiKit.rowRipple(act));
-        if (imageItemId != null) row.addView(poster(imageItemId, imageTag, 40), posterLp(40));
+        if (imageItemId != null) row.addView(poster(imageItemId, imageTag, 62), posterLp(62));
         LinearLayout tx = UiKit.column(act);
-        tx.addView(UiKit.singleLine(UiKit.text(act, title, 14f, AppTheme.text(), UiKit.MEDIUM)));
+        tx.addView(UiKit.singleLine(UiKit.text(act, title, 14.5f, AppTheme.text(), UiKit.BOLD)));
         TextView m = UiKit.singleLine(UiKit.caption(act, meta));
         m.setPadding(0, dp(2), 0, 0);
         tx.addView(m);
@@ -628,9 +819,15 @@ public final class LibraryTabView {
             blp.setMarginEnd(dp(8));
             row.addView(UiKit.badge(act, tr("Watched"), AppTheme.success()), blp);
         }
-        final Button del = UiKit.danger(act, tr("Delete"), null);
+        TextView del = UiKit.text(act, "⋯", 21f, AppTheme.textMuted(), UiKit.BOLD);
+        del.setGravity(Gravity.CENTER);
+        del.setBackground(UiKit.pressable(act, AppTheme.inner(), AppTheme.outline(), UiKit.R_INNER));
+        del.setContentDescription(tr("Delete"));
+        del.setFocusable(true);
+        del.setClickable(true);
+        ViewCompat.setTooltipText(del, tr("Delete"));
         del.setOnClickListener(v -> confirmDelete(item, del));
-        row.addView(del, new LinearLayout.LayoutParams(-2, dp(36)));
+        row.addView(del, new LinearLayout.LayoutParams(dp(40), dp(40)));
         if (open != null) {
             row.setClickable(true);
             row.setOnClickListener(v -> open.run());
@@ -638,7 +835,7 @@ public final class LibraryTabView {
         return row;
     }
 
-    private void confirmDelete(final JellyfinLibraryClient.LibItem item, final Button trigger) {
+    private void confirmDelete(final JellyfinLibraryClient.LibItem item, final View trigger) {
         if (dead() || !trigger.isEnabled()) return;
         String what;
         if ("Series".equals(item.type)) what = "The whole series and all of its episode files are deleted from disk.";

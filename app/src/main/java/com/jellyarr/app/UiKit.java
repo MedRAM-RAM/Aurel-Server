@@ -30,7 +30,7 @@ public final class UiKit {
 
     private UiKit() {}
 
-    public static final int R_CARD = 16;
+    public static final int R_CARD = 18;
     public static final int R_INNER = 12;
     public static final int R_PILL = 999;
 
@@ -92,7 +92,19 @@ public final class UiKit {
     public static LinearLayout card(Context c) {
         LinearLayout l = column(c);
         l.setPadding(dp(c, 16), dp(c, 14), dp(c, 16), dp(c, 14));
-        l.setBackground(shape(c, AppTheme.card(), AppTheme.outline(), R_CARD));
+        int surface = AppTheme.mix(AppTheme.card(), AppTheme.accent(), AppTheme.isDark() ? 0.065f : 0.028f);
+        int edge = AppTheme.mix(AppTheme.outline(), AppTheme.accent(), AppTheme.isDark() ? 0.18f : 0.12f);
+        GradientDrawable panel = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{surface, AppTheme.card()});
+        panel.setCornerRadius(dp(c, R_CARD));
+        panel.setStroke(Math.max(1, dp(c, 1)), edge);
+        l.setBackground(panel);
+        if (Build.VERSION.SDK_INT >= 21) {
+            l.setElevation(dp(c, 3));
+            l.setTranslationZ(0f);
+        }
+        l.setClipToPadding(false);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.bottomMargin = dp(c, 12);
         l.setLayoutParams(lp);

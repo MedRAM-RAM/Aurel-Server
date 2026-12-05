@@ -25,7 +25,8 @@ import java.util.concurrent.Executors;
 import java.util.function.Function;
 
 /**
- * The one door Aurel (the phone / tablet / TV app) uses to reach this server on the home network.
+ * Optional authenticated LAN API for companion integrations. The server dashboard and local
+ * Transmission controls work independently and do not require a separate Aurel client.
  *
  * <pre>
  *   GET  /&lt;key&gt;/ping                 server info and which services run
