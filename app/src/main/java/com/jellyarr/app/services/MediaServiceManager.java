@@ -458,6 +458,16 @@ public class MediaServiceManager implements ServiceLifecycleContract, ServiceReg
                     Log.w(TAG, "[AutoImport] pass failed: " + t.getMessage());
                 }
             }, 3, 10, java.util.concurrent.TimeUnit.MINUTES);
+            // Requests from Discover: sources, Transmission, library, subtitles, Jellyfin scan.
+            automationScheduler.scheduleWithFixedDelay(() -> {
+                try {
+                    if (appContext == null || !isServiceRunning("transmission")) return;
+                    if (!com.jellyarr.app.acquire.AcquisitionPipeline.hasWork(appContext)) return;
+                    com.jellyarr.app.acquire.AcquisitionPipeline.tick(appContext);
+                } catch (Throwable t) {
+                    Log.w(TAG, "[Acquire] pass failed: " + t.getMessage());
+                }
+            }, 20, 10, java.util.concurrent.TimeUnit.SECONDS);
             NetworkPolicyEnforcer.start(appContext, this);
             ExitDiagnostics.install(appContext, this);
             serviceExecutor.execute(this::removeLegacyTunnel);

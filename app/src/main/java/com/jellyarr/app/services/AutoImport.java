@@ -85,6 +85,7 @@ public final class AutoImport {
                 status = "Checking downloads…";
                 MediaStorageManager sm = MediaStorageManager.getInstance(c);
                 List<String> busy = unfinishedPaths(c);
+                busy.addAll(com.jellyarr.app.acquire.AcquisitionPipeline.claimedPaths(c));
                 Map<String, Long> imported = importedPaths(c);
                 List<File> roots = new ArrayList<>();
                 roots.add(sm.getMovieDownloadsDir());
