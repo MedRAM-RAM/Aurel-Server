@@ -44,7 +44,7 @@ object TorrentInputParser {
             throw invalidInput()
         }
 
-        return when (uri.scheme?.toLowerCase(Locale.ROOT)) {
+        return when (uri.scheme?.lowercase(Locale.ROOT)) {
             "magnet" -> {
                 val query = uri.rawQuery ?: throw invalidInput()
                 if (!btihMagnet.containsMatchIn(query) && !btmhMagnet.containsMatchIn(query)) {
@@ -65,15 +65,15 @@ object TorrentInputParser {
         if (uri.scheme.equals("magnet", ignoreCase = true)) {
             val query = uri.rawQuery.orEmpty()
             val btih = btihMagnet.find(query)?.groupValues?.get(1)
-            if (btih != null) return "btih:" + btih.toLowerCase(Locale.ROOT)
+            if (btih != null) return "btih:" + btih.lowercase(Locale.ROOT)
             val btmh = btmhMagnet.find(query)?.groupValues?.get(1)
-            if (btmh != null) return "btmh:" + btmh.toLowerCase(Locale.ROOT)
+            if (btmh != null) return "btmh:" + btmh.lowercase(Locale.ROOT)
         }
 
         // DNS names and schemes are case-insensitive; URL paths and query values are not.
         return listOf(
-            uri.scheme.toLowerCase(Locale.ROOT),
-            uri.host.toLowerCase(Locale.ROOT),
+            uri.scheme.lowercase(Locale.ROOT),
+            uri.host.lowercase(Locale.ROOT),
             uri.port.toString(),
             uri.rawPath.orEmpty(),
             uri.rawQuery.orEmpty(),

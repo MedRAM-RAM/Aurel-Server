@@ -457,9 +457,37 @@ public final class LibraryTabView {
      */
     private void renderAdd() {
         content.removeAllViews();
+        // Aurora acquisition hero: a clear entry point with a compact format legend.
+        LinearLayout intro = UiKit.card(act);
+        LinearLayout introRow = UiKit.row(act);
+        TextView addMark = UiKit.text(act, "＋", 27f, AppTheme.onAccentContainer(), android.graphics.Typeface.DEFAULT_BOLD);
+        addMark.setGravity(Gravity.CENTER);
+        addMark.setBackground(UiKit.shape(act, AppTheme.accentContainer(), 0, 14));
+        introRow.addView(addMark, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        LinearLayout introCopy = UiKit.column(act);
+        introCopy.setPadding(dp(12), 0, 0, 0);
+        introCopy.addView(UiKit.title(act, tr("Add media")));
+        TextView introHint = UiKit.caption(act, tr("Add directly to your local download queue"));
+        introHint.setPadding(0, dp(3), 0, 0);
+        introCopy.addView(introHint);
+        introRow.addView(introCopy, new LinearLayout.LayoutParams(0, -2, 1f));
+        intro.addView(introRow);
+        LinearLayout formats = UiKit.row(act);
+        formats.setPadding(0, dp(14), 0, 0);
+        String[] formatLabels = {tr("Magnet"), tr("Torrent URL"), tr("Info hash")};
+        for (String label : formatLabels) {
+            TextView chip = UiKit.chip(act, label, false);
+            chip.setTextSize(11f);
+            formats.addView(chip, UiKit.chipLp(act));
+        }
+        intro.addView(formats);
+        content.addView(intro);
+
         LinearLayout card = UiKit.card(act);
-        card.addView(UiKit.overline(act, tr("Add movies or series")));
-        card.addView(UiKit.body(act, tr("Paste magnet links, torrent URLs or info hashes. One item per line.")));
+        card.addView(UiKit.subtitle(act, tr("Source links")));
+        TextView sourceHint = UiKit.caption(act, tr("Paste magnet links, torrent URLs or info hashes. One item per line."));
+        sourceHint.setPadding(0, dp(4), 0, 0);
+        card.addView(sourceHint);
 
         final EditText links = UiKit.input(act, "magnet:?xt=urn:btih:…");
         links.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE

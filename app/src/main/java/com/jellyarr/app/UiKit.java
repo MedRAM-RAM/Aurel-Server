@@ -30,7 +30,7 @@ public final class UiKit {
 
     private UiKit() {}
 
-    public static final int R_CARD = 16;
+    public static final int R_CARD = 18;
     public static final int R_INNER = 12;
     public static final int R_PILL = 999;
 
@@ -92,7 +92,10 @@ public final class UiKit {
     public static LinearLayout card(Context c) {
         LinearLayout l = column(c);
         l.setPadding(dp(c, 16), dp(c, 14), dp(c, 16), dp(c, 14));
-        l.setBackground(shape(c, AppTheme.card(), AppTheme.outline(), R_CARD));
+        int surface = AppTheme.mix(AppTheme.card(), AppTheme.accent(), AppTheme.isDark() ? 0.045f : 0.018f);
+        l.setBackground(shape(c, surface, AppTheme.outline(), R_CARD));
+        if (Build.VERSION.SDK_INT >= 21) l.setElevation(dp(c, 2));
+        l.setClipToPadding(false);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.bottomMargin = dp(c, 12);
         l.setLayoutParams(lp);
