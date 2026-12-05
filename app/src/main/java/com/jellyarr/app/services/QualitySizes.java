@@ -62,6 +62,8 @@ public final class QualitySizes {
     /** Judges a file. {@code runtimeMinutes} is the movie or episode length (about 45 for an unknown episode, 100 for a movie). */
     public static Verdict judge(ReleaseQuality q, long bytes, double runtimeMinutes, boolean series) {
         double min = minMbPerMin(q, series);
+        // HEVC and AV1 keep the picture at about 60% of the size an H.264 file needs
+        if (q != null && (q.videoCodec.equals("x265") || q.videoCodec.equals("h265") || q.videoCodec.equals("av1"))) min *= 0.6;
         double rate = mbPerMin(bytes, runtimeMinutes);
         if (min <= 0 || rate <= 0) return Verdict.UNKNOWN;
         if (rate < min) return Verdict.TOO_SMALL;

@@ -1,4 +1,5 @@
-Aurel Server 1.1.1-beta4
+Aurel Server 1.1.1-beta5
 
-- New quality reader: finished downloads are now recognised like Radarr and Sonarr do (source, resolution, Remux/disc, codec, audio, HDR, PROPER/REPACK).
-- Organize files shows each file's quality and size, and warns when a file is unusually small for its quality (TRaSH Guides size minimums).
+- Torrent search in Media > Add: search public indexes (movies, series, anime), results ranked by quality, size per minute and seeders, with one tap to add to downloads.
+- The file-name parser was replaced entirely with a Radarr/Sonarr-style one: titles, years, seasons, episodes, multi-episode files, season packs, anime and daily shows.
+- Quality, codec, audio and HDR are read from each name; files that are unusually small for their quality are flagged (TRaSH Guides size minimums, relaxed for HEVC/AV1).

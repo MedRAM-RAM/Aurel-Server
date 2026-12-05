@@ -97,4 +97,14 @@ public class ReleaseQualityTest {
         assertEquals(69.1, QualitySizes.minMbPerMin(remux, true), 0.001);
         assertEquals(QualitySizes.Verdict.UNKNOWN, QualitySizes.judge(ReleaseQuality.parse("foo"), 5000 * mb, 100, false));
     }
+
+    @Test
+    public void efficientCodecsNeedLessSpace() {
+        long mb = 1048576L;
+        ReleaseQuality h264 = ReleaseQuality.parse("Movie.2020.1080p.WEB-DL.x264");
+        ReleaseQuality hevc = ReleaseQuality.parse("Movie.2020.1080p.WEB-DL.x265");
+        // 100 minutes at 9 MB/min: too small for H.264 (min 12.5), fine for HEVC (min 7.5)
+        assertEquals(QualitySizes.Verdict.TOO_SMALL, QualitySizes.judge(h264, 900 * mb, 100, false));
+        assertEquals(QualitySizes.Verdict.OK, QualitySizes.judge(hevc, 900 * mb, 100, false));
+    }
 }
