@@ -482,21 +482,50 @@ public final class LibraryTabView {
         introRow.addView(introCopy, new LinearLayout.LayoutParams(0, -2, 1f));
         intro.addView(introRow);
         LinearLayout formats = UiKit.row(act);
-        formats.setPadding(0, dp(14), 0, 0);
-        String[] formatLabels = {tr("Magnet"), tr("Torrent URL"), tr("Info hash")};
-        for (String label : formatLabels) {
-            TextView chip = UiKit.chip(act, label, false);
-            chip.setTextSize(11f);
-            formats.addView(chip, UiKit.chipLp(act));
+        formats.setGravity(Gravity.CENTER_VERTICAL);
+        formats.setPadding(0, dp(16), 0, 0);
+        String[][] formatItems = {
+                {"↗", tr("Magnet")},
+                {"⇩", tr("Torrent URL")},
+                {"⌗", tr("Info hash")}
+        };
+        for (int i = 0; i < formatItems.length; i++) {
+            LinearLayout tile = UiKit.column(act);
+            tile.setGravity(Gravity.CENTER);
+            tile.setPadding(dp(4), dp(9), dp(4), dp(9));
+            tile.setBackground(UiKit.shape(act,
+                    i == 0 ? AppTheme.accentContainer() : AppTheme.inner(),
+                    i == 0 ? AppTheme.withAlpha(AppTheme.accent(), 0x45) : AppTheme.outline(), 12));
+            TextView glyph = UiKit.text(act, formatItems[i][0], 19f,
+                    i == 0 ? AppTheme.onAccentContainer() : AppTheme.textSecondary(), UiKit.BOLD);
+            glyph.setGravity(Gravity.CENTER);
+            tile.addView(glyph);
+            TextView label = UiKit.caption(act, formatItems[i][1]);
+            label.setGravity(Gravity.CENTER);
+            label.setTextSize(10.5f);
+            label.setPadding(0, dp(3), 0, 0);
+            tile.addView(label);
+            LinearLayout.LayoutParams tileLp = new LinearLayout.LayoutParams(0, -2, 1f);
+            if (i > 0) tileLp.setMarginStart(dp(7));
+            formats.addView(tile, tileLp);
         }
         intro.addView(formats);
         content.addView(intro);
 
         LinearLayout card = UiKit.card(act);
-        card.addView(UiKit.subtitle(act, tr("Source links")));
+        LinearLayout sourceHeading = UiKit.row(act);
+        TextView sourceGlyph = UiKit.text(act, "⌁", 22f, AppTheme.accent(), UiKit.BOLD);
+        sourceGlyph.setGravity(Gravity.CENTER);
+        sourceGlyph.setBackground(UiKit.shape(act, AppTheme.accentContainer(), 0, 10));
+        sourceHeading.addView(sourceGlyph, new LinearLayout.LayoutParams(dp(38), dp(38)));
+        LinearLayout sourceCopy = UiKit.column(act);
+        sourceCopy.setPadding(dp(10), 0, 0, 0);
+        sourceCopy.addView(UiKit.subtitle(act, tr("Source links")));
         TextView sourceHint = UiKit.caption(act, tr("Paste magnet links, torrent URLs or info hashes. One item per line."));
-        sourceHint.setPadding(0, dp(4), 0, 0);
-        card.addView(sourceHint);
+        sourceHint.setPadding(0, dp(2), 0, 0);
+        sourceCopy.addView(sourceHint);
+        sourceHeading.addView(sourceCopy, new LinearLayout.LayoutParams(0, -2, 1f));
+        card.addView(sourceHeading);
 
         final EditText links = UiKit.input(act, "magnet:?xt=urn:btih:…");
         links.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE
@@ -586,8 +615,13 @@ public final class LibraryTabView {
 
         LinearLayout note = UiKit.row(act);
         note.setGravity(Gravity.CENTER_VERTICAL);
+        TextView infoMark = UiKit.text(act, "i", 13f, AppTheme.onAccentContainer(), UiKit.BOLD);
+        infoMark.setGravity(Gravity.CENTER);
+        infoMark.setBackground(UiKit.shape(act, AppTheme.accentContainer(), 0, UiKit.R_PILL));
+        note.addView(infoMark, new LinearLayout.LayoutParams(dp(22), dp(22)));
         TextView info = UiKit.caption(act, tr("Downloads are handled by the local Transmission service. Completed files remain available to the existing Jellyfin library workflow."));
-        note.addView(info);
+        info.setPadding(dp(9), 0, 0, 0);
+        note.addView(info, new LinearLayout.LayoutParams(0, -2, 1f));
         LinearLayout.LayoutParams noteLp = new LinearLayout.LayoutParams(-1, -2);
         noteLp.topMargin = dp(10);
         content.addView(note, noteLp);
