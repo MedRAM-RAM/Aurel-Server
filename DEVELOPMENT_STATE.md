@@ -59,3 +59,11 @@ Development mode: autonomous, incremental, test-first where practical
 
 ### 2026-12-04 — Architecture decision correction
 - Corrected the persistent state file: the separate Aurel client app is retired; Aurel Server is the only active product. This aligns the handoff with the user's confirmed server-only direction.
+
+
+### 2026-12-05 — Media library visual hierarchy
+- Enlarged Jellyfin artwork in browse and recently-watched rows from 40dp to 62dp wide (2:3 posters) so media identity is legible at a glance.
+- Rebalanced row spacing and typography, and replaced the repeated wide Delete button with a compact, accessible overflow-style action while retaining the same confirmation and delete operation.
+- Added a restrained blue-to-violet Aurora accent rail to the Add media hero card; no catalog/search provider or fake results were introduced.
+- Preserved Jellyfin browsing, watched-state, series navigation and deletion behavior.
+- Validation: source-level edit assertions passed; APK build and unit-test workflow validation pending.

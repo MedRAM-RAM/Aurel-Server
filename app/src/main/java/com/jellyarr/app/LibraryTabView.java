@@ -459,6 +459,15 @@ public final class LibraryTabView {
         content.removeAllViews();
         // Aurora acquisition hero: a clear entry point with a compact format legend.
         LinearLayout intro = UiKit.card(act);
+        android.graphics.drawable.GradientDrawable auroraRail = new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[]{AppTheme.accent(), AppTheme.mix(AppTheme.accent(), 0xFF8B5CF6, 0.52f)});
+        auroraRail.setCornerRadius(dp(3));
+        View rail = new View(act);
+        rail.setBackground(auroraRail);
+        LinearLayout.LayoutParams railLp = new LinearLayout.LayoutParams(-1, dp(3));
+        railLp.bottomMargin = dp(14);
+        intro.addView(rail, railLp);
         LinearLayout introRow = UiKit.row(act);
         TextView addMark = UiKit.text(act, "＋", 27f, AppTheme.onAccentContainer(), android.graphics.Typeface.DEFAULT_BOLD);
         addMark.setGravity(Gravity.CENTER);
@@ -672,7 +681,7 @@ public final class LibraryTabView {
         int n = Math.min(list.size(), listLimit);
         boolean posters = !(mode == MODE_SERIES && level == 2);
         for (int i = 0; i < n; i++) {
-            if (i > 0) card.addView(separator(posters ? 64 : 12));
+            if (i > 0) card.addView(separator(posters ? 76 : 12));
             card.addView(browseRow(list.get(i), posters));
         }
         rowsBox.addView(card);
@@ -758,11 +767,12 @@ public final class LibraryTabView {
     private View itemRow(final JellyfinLibraryClient.LibItem item, String title, String meta, String imageItemId,
                          String imageTag, final Runnable open, boolean watchedBadge) {
         LinearLayout row = UiKit.row(act);
-        row.setPadding(dp(12), dp(12), dp(12), dp(12));
+        row.setPadding(dp(12), dp(10), dp(10), dp(10));
+        row.setMinimumHeight(dp(imageItemId != null ? 112 : 64));
         row.setBackground(UiKit.rowRipple(act));
-        if (imageItemId != null) row.addView(poster(imageItemId, imageTag, 40), posterLp(40));
+        if (imageItemId != null) row.addView(poster(imageItemId, imageTag, 62), posterLp(62));
         LinearLayout tx = UiKit.column(act);
-        tx.addView(UiKit.singleLine(UiKit.text(act, title, 14f, AppTheme.text(), UiKit.MEDIUM)));
+        tx.addView(UiKit.singleLine(UiKit.text(act, title, 14.5f, AppTheme.text(), UiKit.BOLD)));
         TextView m = UiKit.singleLine(UiKit.caption(act, meta));
         m.setPadding(0, dp(2), 0, 0);
         tx.addView(m);
@@ -775,9 +785,15 @@ public final class LibraryTabView {
             blp.setMarginEnd(dp(8));
             row.addView(UiKit.badge(act, tr("Watched"), AppTheme.success()), blp);
         }
-        final Button del = UiKit.danger(act, tr("Delete"), null);
+        TextView del = UiKit.text(act, "⋯", 21f, AppTheme.textMuted(), UiKit.BOLD);
+        del.setGravity(Gravity.CENTER);
+        del.setBackground(UiKit.pressable(act, AppTheme.inner(), AppTheme.outline(), UiKit.R_INNER));
+        del.setContentDescription(tr("Delete"));
+        del.setFocusable(true);
+        del.setClickable(true);
+        ViewCompat.setTooltipText(del, tr("Delete"));
         del.setOnClickListener(v -> confirmDelete(item, del));
-        row.addView(del, new LinearLayout.LayoutParams(-2, dp(36)));
+        row.addView(del, new LinearLayout.LayoutParams(dp(40), dp(40)));
         if (open != null) {
             row.setClickable(true);
             row.setOnClickListener(v -> open.run());
@@ -785,7 +801,7 @@ public final class LibraryTabView {
         return row;
     }
 
-    private void confirmDelete(final JellyfinLibraryClient.LibItem item, final Button trigger) {
+    private void confirmDelete(final JellyfinLibraryClient.LibItem item, final View trigger) {
         if (dead() || !trigger.isEnabled()) return;
         String what;
         if ("Series".equals(item.type)) what = "The whole series and all of its episode files are deleted from disk.";
