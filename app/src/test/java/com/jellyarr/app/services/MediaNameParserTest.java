@@ -27,7 +27,7 @@ public class MediaNameParserTest {
         assertEquals(2024, m.year);
 
         m = p("Spider-Man (2002) [1080p].mp4");
-        assertEquals("Spider Man", m.title);
+        assertEquals("Spider-Man", m.title);
         assertEquals(2002, m.year);
 
         m = p("www.TamilBlasters.vip - Jailer 2 (2026) Tamil HQ HDRip - 1080p.mkv");
@@ -74,7 +74,7 @@ public class MediaNameParserTest {
 
         e = p("Game.of.Thrones.3x07.720p.mkv");
         assertTrue(e.episode);
-        assertEquals("Game Of Thrones", e.title);
+        assertEquals("Game of Thrones", e.title);
         assertEquals(3, e.season);
         assertEquals(7, e.episodeNum);
 
@@ -109,5 +109,52 @@ public class MediaNameParserTest {
         assertEquals("amelie", MediaNameParser.normalize("Amélie"));
         assertEquals("fast and furious", MediaNameParser.normalize("Fast & Furious"));
         assertEquals(MediaNameParser.normalize("Spider-Man"), MediaNameParser.normalize("Spider Man"));
+    }
+
+    @Test
+    public void sonarrStyleSeasonAndEpisodePatterns() {
+        MediaNameParser.Parsed e = p("Love.Death.and.Robots.S03E01.Three.Robots.1080p.NF.WEB-DL.DDP5.1.x264-NTb.mkv");
+        assertTrue(e.episode);
+        assertEquals("Love Death and Robots", e.title);
+        assertEquals(3, e.season);
+        assertEquals(1, e.episodeNum);
+
+        e = p("Friends.S01-S10.COMPLETE.1080p.BluRay");
+        assertTrue(e.episode);
+        assertEquals("Friends", e.title);
+        assertEquals(-1, e.episodeNum);
+
+        e = p("S.W.A.T.2017.S05E01.720p.HDTV.x264-SYNCOPY");
+        assertEquals("S.W.A.T.", e.title);
+        assertEquals(2017, e.year);
+        assertEquals(5, e.season);
+
+        e = p("[SubsPlease] Frieren - Beyond Journey's End - 12 (1080p) [A1B2C3D4].mkv");
+        assertTrue(e.episode);
+        assertEquals("Frieren - Beyond Journey's End", e.title);
+        assertEquals(12, e.episodeNum);
+
+        e = p("The.Daily.Show.2024.03.14.Guest.1080p.WEB.h264-EDITH.mkv");
+        assertTrue(e.episode);
+        assertEquals("The Daily Show", e.title);
+    }
+
+    @Test
+    public void moviesAreNotReadAsEpisodes() {
+        String[] movies = {"Joker.2019.720p.HDRip.XviD.AC3-EVO", "Se7en.1995.REMASTERED.1080p.BluRay.x264.mkv",
+                "Blade.Runner.2049.2017.2160p.UHD.BluRay", "Dune.Part.Two.2024.IMAX.1080p.WEBRip.x265-RARBG",
+                "Oppenheimer.2023.IMAX.2160p.WEB-DL.DDP5.1.Atmos.DV.HDR.H.265-FLUX", "Mission.Impossible.Dead.Reckoning.Part.One.2023.2160p.UHD.BluRay.x265"};
+        for (String n : movies) assertFalse(n, p(n).episode);
+        assertEquals("Dune Part Two", p(movies[3]).title);
+        assertEquals("Oppenheimer", p(movies[4]).title);
+        assertEquals(2023, p(movies[5]).year);
+    }
+
+    @Test
+    public void looseEpisodeNumbersNeedASeriesFolder() {
+        assertFalse(p("Show - 101 - Pilot.mkv").episode);
+        MediaNameParser.Parsed e = MediaNameParser.parse("Show - 101 - Pilot.mkv", "Show.S01.1080p.WEB-DL");
+        assertTrue(e.episode);
+        assertEquals(1, e.season);
     }
 }

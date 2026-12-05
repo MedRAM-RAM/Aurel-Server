@@ -120,7 +120,7 @@ public final class ReleaseQuality {
     }
 
     private static final Pattern BLURAY = ci("\\b(M?Blu[-_. ]?Ray|HD[-_. ]?DVD|BD(?!$)|UHD2?BD|BDISO|BDMux|BD25|BD50|BD[-_. ]?(?:50|66|100)|BR[-_. ]?DISK|Bluray(2160|1080|720)p?|BD(2160|1080|720)p?)\\b");
-    private static final Pattern WEBDL = ci("\\b(WEB[-_. ]DL(?:mux)?|HDRIP|WEBDL|NF|DP|APTV|NETFLIX|NetflixU?HD|DSNY|DSNP|DisneyHD|HMAX|HBOMaxHD|AMZN|AmazonHD|AmazonSD|iTunesHD|MaxdomeHD|WebHD\\b|[. ]WEB[. ](?:[xh][ .]?26[456]|AVC|HEVC|EAC3|DDP?[ .]?5[. ]1)|(?:480|576|720|\\d{3,4}0)p[-. ](?:Hybrid[-_. ]?)?WEB[-. ]|[-. ]WEB[-. ](?:480|576|720|\\d{3,4}0)p|\\b\\s/\\sWEB\\s/\\s\\b|(?:AMZN|ATVP|NF|DP)[. -]WEB[. -](?!Rip))\\b");
+    static final Pattern WEBDL = ci("\\b(WEB[-_. ]DL(?:mux)?|HDRIP|WEBDL|NF|DP|APTV|NETFLIX|NetflixU?HD|DSNY|DSNP|DisneyHD|HMAX|HBOMaxHD|AMZN|AmazonHD|AmazonSD|iTunesHD|MaxdomeHD|WebHD\\b|[. ]WEB[. ](?:[xh][ .]?26[456]|AVC|HEVC|EAC3|DDP?[ .]?5[. ]1)|(?:480|576|720|\\d{3,4}0)p[-. ](?:Hybrid[-_. ]?)?WEB[-. ]|[-. ]WEB[-. ](?:480|576|720|\\d{3,4}0)p|\\b\\s/\\sWEB\\s/\\s\\b|(?:AMZN|ATVP|NF|DP)[. -]WEB[. -](?!Rip))\\b");
     private static final Pattern WEBRIP = ci("\\b(WebRip|Web-Rip|WEBCap|WEBMux)\\b");
     private static final Pattern HDTV = ci("\\b(HDTV|HD[-_. ]TV)\\b");
     private static final Pattern BDRIP = ci("\\b(BDRip|BDLight|UHDBDRip|HD[-_. ]?DVDRip)\\b");
@@ -164,22 +164,22 @@ public final class ReleaseQuality {
     private static final Pattern REPACK = ci("\\b(repack\\d?|rerip\\d?)\\b");
     private static final Pattern VERSION = ci("\\d[-._ ]?v(\\d)[-._ ]|\\bv(\\d)\\b(?!.*\\b(?:19|20)\\d{2}\\b)|\\[v(\\d)\\]|repack(\\d)|rerip(\\d)");
 
-    private static final Pattern R2160 = ci("2160p|3840x2160|4096x2160|4k[-_. ](?:UHD|HEVC|BD|H\\.?265)|(?:UHD|HEVC|BD|H\\.?265)[-_. ]4k|COMPLETE.UHD|UHD.COMPLETE");
-    private static final Pattern R1080 = ci("(1080(i|p)|1920x1080|1440p|4kto1080p)(10bit)?");
-    private static final Pattern R720 = ci("(720(i|p)|1280x720|960p)(10bit)?");
-    private static final Pattern R576 = ci("576(i|p)");
-    private static final Pattern R540 = ci("540(i|p)");
-    private static final Pattern R480 = ci("480(i|p)|640x480|848x480");
-    private static final Pattern R360 = ci("360p");
-    private static final Pattern FHD = ci("\\bFHD\\b");
-    private static final Pattern UHD4K = ci("\\b4k\\b");
+    static final Pattern R2160 = ci("2160p|3840x2160|4096x2160|4k[-_. ](?:UHD|HEVC|BD|H\\.?265)|(?:UHD|HEVC|BD|H\\.?265)[-_. ]4k|COMPLETE.UHD|UHD.COMPLETE");
+    static final Pattern R1080 = ci("(1080(i|p)|1920x1080|1440p|4kto1080p)(10bit)?");
+    static final Pattern R720 = ci("(720(i|p)|1280x720|960p)(10bit)?");
+    static final Pattern R576 = ci("576(i|p)");
+    static final Pattern R540 = ci("540(i|p)");
+    static final Pattern R480 = ci("480(i|p)|640x480|848x480");
+    static final Pattern R360 = ci("360p");
+    static final Pattern FHD = ci("\\bFHD\\b");
+    static final Pattern UHD4K = ci("\\b4k\\b");
 
-    private static final Pattern[] VIDEO = {
+    static final Pattern[] VIDEO = {
             ci("h[-_. ]?264"), ci("h[-_. ]?265"), ci("x265|HEVC"), ci("x264"), ci("XvidHD|X-?vid|divx"), ci("WMV"),
             ci("\\bAV1\\b"), ci("\\bVP9\\b"), ci("\\bAVC\\b")};
     private static final String[] VIDEO_NAME = {"h264", "h265", "x265", "x264", "xvid", "wmv", "av1", "vp9", "h264"};
 
-    private static final Pattern[] AUDIO = {
+    static final Pattern[] AUDIO = {
             ci("\\bAtmos\\b"), ci("\\b(?:E-?AC-?3|DDP(?:\\d(?:[.\\s-]?\\d)?)?|DD\\+)\\b"), ci("\\bTrue-?HD\\b"),
             ci("\\b(?:Dolby-?Digital|Dolby|DD(?:\\d(?:[.\\s-]?\\d)?)?|AC-?3D?)\\b"), ci("\\b(?:DTS-?HD|DTS-?MA|DTS[-.: ]?X)\\b"),
             ci("\\bDTS\\b"), ci("\\bAAC(?=(?:\\d(?:[.\\s]?\\d)?)?(?:ch)?\\b)"), ci("\\bFLAC\\b"),
@@ -187,10 +187,10 @@ public final class ReleaseQuality {
     private static final String[] AUDIO_NAME = {"Dolby Digital Plus", "Dolby Digital Plus", "Dolby TrueHD", "Dolby Digital", "DTS-HD",
             "DTS", "AAC", "FLAC", "MP3", "MP2", "LPCM", "PCM", "Opus", "Vorbis"};
 
-    private static final Pattern CH71 = ci("(?<!\\d)7[\\W_][01]\\b");
-    private static final Pattern CH51 = ci("(?<!\\d)((6[\\W]0(?:ch)?)(?=[^\\d]|$)|(5[\\W][01](?:ch)?)(?=[^\\d]|$)|5ch|6ch)\\b");
-    private static final Pattern CH20 = ci("(?<!\\d)(2[\\W]0(?:ch)?)(?=[^\\d]|$)|\\bstereo\\b");
-    private static final Pattern CH10 = ci("(?<!\\d)(1[\\W]0(?:ch)?)(?=[^\\d]|$)|\\b(?:mono|1ch)\\b");
+    static final Pattern CH71 = ci("(?<!\\d)7[\\W_][01]\\b");
+    static final Pattern CH51 = ci("(?<!\\d)((6[\\W]0(?:ch)?)(?=[^\\d]|$)|(5[\\W][01](?:ch)?)(?=[^\\d]|$)|5ch|6ch)\\b");
+    static final Pattern CH20 = ci("(?<!\\d)(2[\\W]0(?:ch)?)(?=[^\\d]|$)|\\bstereo\\b");
+    static final Pattern CH10 = ci("(?<!\\d)(1[\\W]0(?:ch)?)(?=[^\\d]|$)|\\b(?:mono|1ch)\\b");
 
     private static final Pattern HDR_DV = ci("\\b(DV|DoVi|Dolby[-_. ]?Vision)\\b");
     private static final Pattern HDR_PLUS = ci("\\bHDR10(?:\\+|Plus)");
