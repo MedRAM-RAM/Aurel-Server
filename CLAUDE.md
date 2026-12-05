@@ -24,6 +24,13 @@ torrent source, on purpose). Anything new or changed is Kotlin.
 - Always bump `versionCode`/`versionName` (app/build.gradle and apk.yml) and replace `app/src/main/assets/release_notes.txt` with only this version's changes.
 - A version without a pre-release suffix (2.0.0) is published as stable by `apk.yml`; `-beta` suffixes stay beta. Dispatch with channel=stable also forces stable.
 
+## Version numbering — STRICT RULE (never break this)
+- **BEFORE every build**, read the latest release tag first: `gh api repos/MedRAM-RAM/Aurel-Server/releases --jq '.[0].tag_name'` — the new versionCode and versionName must be strictly greater.
+- **versionCode and versionName must always increase.** A new build whose versionCode is less than or equal to a released build is forbidden — the app treats it as "no update" and the update bar and cancel-download feature break.
+- versionCode formula: `MAJOR*100000 + MINOR*10000 + COUNTER` where COUNTER increments per beta in a cycle (200021, 200022 …). The stable release of a cycle uses the last beta's counter.
+- **Never publish a 1.x build after a 2.x build has been released.** Never go from 2.1 back to 2.0, etc. When unsure, pick the integer above the highest versionCode seen in `gh api … /releases`.
+- Every APK build — beta, nightly, or stable — must be published as a GitHub release, never left as a zip artifact only.
+
 ## Dependency and upstream-source maintenance
 - `.github/dependabot.yml` checks Gradle and GitHub Actions dependencies weekly on Monday (Africa/Casablanca).
 - Treat Dependabot PRs as proposals: no automatic merging. Review Android Gradle Plugin, Kotlin, Gradle, and plugin compatibility.

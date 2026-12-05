@@ -56,6 +56,10 @@ public final class OrganizePlanner {
         public final boolean exists;
         /** True when the destination exists with the same size (the same file is already there). */
         public final boolean sameFile;
+        /** Quality read from the file name (source, resolution, codec...). */
+        public final ReleaseQuality quality;
+        /** True when the file is smaller than the TRaSH minimum for its quality (a sample, a fake or a bad rip). */
+        public final boolean suspiciouslySmall;
 
         Plan(File source, File destination, boolean episode, String title, int year, int season, int episodeNum,
              boolean exists, boolean sameFile) {
@@ -68,6 +72,9 @@ public final class OrganizePlanner {
             this.episodeNum = episodeNum;
             this.exists = exists;
             this.sameFile = sameFile;
+            this.quality = ReleaseQuality.parse(source.getName());
+            this.suspiciouslySmall = QualitySizes.judge(quality, source.length(), episode ? 45 : 100, episode)
+                    == QualitySizes.Verdict.TOO_SMALL;
         }
 
         /** "TV/Breaking Bad/Season 02/Breaking Bad - S02E05.mkv" relative to the library root. */

@@ -25,6 +25,7 @@ import com.jellyarr.app.services.JellyfinLibraryClient;
 import com.jellyarr.app.services.MediaNameParser;
 import com.jellyarr.app.services.OrganizeExecutor;
 import com.jellyarr.app.services.OrganizeJournal;
+import com.jellyarr.app.services.QualitySizes;
 import com.jellyarr.app.services.OrganizePlanner;
 
 import java.io.File;
@@ -364,6 +365,13 @@ public final class OrganizeScreen {
         TextView file = UiKit.caption(act, it.file.getName());
         file.setTextDirection(View.TEXT_DIRECTION_LTR);
         col.addView(file);
+        if (p.quality.known()) {
+            TextView q = UiKit.caption(act, p.quality.summary() + " · " + QualitySizes.human(it.file.length())
+                    + (p.suspiciouslySmall ? " · " + tr("Unusually small for its quality") : ""));
+            q.setTextDirection(View.TEXT_DIRECTION_LTR);
+            if (p.suspiciouslySmall) q.setTextColor(AppTheme.danger());
+            col.addView(q);
+        }
         MediaStorageManager sm = MediaStorageManager.getInstance(act);
         File root = p.episode ? sm.getTvDir() : sm.getMoviesDir();
         TextView dest = UiKit.mono(act, "→ " + (p.episode ? "TV/" : "Movies/") + p.relativeTo(root));

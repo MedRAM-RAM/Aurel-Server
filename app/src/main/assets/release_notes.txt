@@ -1,5 +1,7 @@
-Aurel Server 2.0.1
+What's new in 2.0.2-beta1
 
-- Removed the Stremio & Nuvio settings section.
-- The Jellyarr addon (your Jellyfin library for Stremio and Nuvio, with subtitles) is now always on. Copy its address from the ADDON row on Home.
-- The Jellyarr Subtitles plugin is always installed in Jellyfin and kept up to date when Jellyfin starts.
+- محلل أسماء الملفات: استُبدل المحلل القديم كلياً بمحلل جديد على طراز Radarr/Sonarr يتعرف على العناوين والمواسم والحلقات والأنمي والبرامج اليومية بدقة أعلى.
+- جودة الإصدارات: تعرف تلقائي على جودة كل ملف (WEBDL، BLURAY، REMUX، 4K HDR …) مع درجة ترميز (x265، AV1 …).
+- معايير الحجم: مقارنة حجم كل ملف بالمعايير المرجعية (TRaSH Guides) لكشف الملفات الصغيرة أو الكبيرة بشكل غير طبيعي.
+- بحث التورنت: بطاقة بحث مباشر في شاشة الإضافة للأفلام والمسلسلات والأنمي، من مصدرَي The Pirate Bay وNyaa، مع ترتيب ذكي يفضل 1080p ويعاقب الملفات الكبيرة جداً.
+- إضافة مباشرة: الضغط على أي نتيجة يرسلها مباشرة إلى Transmission في مجلد الأفلام أو المسلسلات.
