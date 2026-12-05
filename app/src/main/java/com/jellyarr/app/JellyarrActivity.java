@@ -9086,17 +9086,19 @@ public final class JellyarrActivity extends AppCompatActivity
 
         settingsMenu.addView(UiKit.header(this, "Settings", "Tap a section to open it.", null));
 
-        // Group settings by the task users are trying to complete, not by implementation owner.
-        addSettingsGroupHeader("EXPERIENCE");
+        // Organize by user intent: media experience, integrations, server operation, device access.
+        addSettingsGroupHeader("MEDIA EXPERIENCE");
         addSettingsMenuRow("Appearance", appearanceSummary(), buildAppearanceSection());
         addSettingsMenuRow("Playback & Streaming", "Playback quality, codecs and transcoding", buildStreamingSection());
-        addSettingsMenuRow("Stremio & Nuvio", "Catalogs, library access and subtitles", buildStremioBridgeSection());
 
-        addSettingsGroupHeader("SERVER & CONNECTIONS");
+        addSettingsGroupHeader("INTEGRATIONS");
+        addSettingsMenuRow("Stremio & Nuvio", "Catalogs, library access and subtitles", buildStremioBridgeSection());
+        addSettingsMenuRow("LAN API", "Authenticated local API for external integrations", buildAurelPairingSection());
+
+        addSettingsGroupHeader("SERVER & DOWNLOADS");
         addSettingsMenuRow("General & Startup", "Startup behavior and server runtime", buildGeneralSection());
         addSettingsMenuRow("Companion services", "Install and manage Transmission", buildCompanionServicesSection());
         addSettingsMenuRow("Automation", "Download rules, cleanup and network limits", buildAutomationSection());
-        addSettingsMenuRow("Aurel app", "Pair a client with this server", buildAurelPairingSection());
 
         addSettingsGroupHeader("DEVICE & ACCESS");
         addSettingsMenuRow("Storage", "App files, download folders and disk usage", buildStorageSection());
@@ -9190,7 +9192,8 @@ public final class JellyarrActivity extends AppCompatActivity
 
     private void addSettingsGroupHeader(String title) {
         String key = title == null ? "" : title.toLowerCase(Locale.ROOT);
-        int iconRes = key.contains("personal") ? R.drawable.ic_settings
+        int iconRes = (key.contains("personal") || key.contains("experience")) ? R.drawable.ic_settings
+                : key.contains("integration") ? R.drawable.ic_open_in_browser
                 : key.contains("server") ? R.drawable.ic_services
                 : key.contains("device") ? R.drawable.ic_storage : R.drawable.ic_restart;
         LinearLayout header = UiKit.row(this);
@@ -9211,7 +9214,7 @@ public final class JellyarrActivity extends AppCompatActivity
 
     private int settingsIconFor(String name) {
         if ("Appearance".equals(name)) return R.drawable.ic_settings;
-        if ("Aurel app".equals(name)) return R.drawable.ic_aurel_mark;
+        if ("LAN API".equals(name)) return R.drawable.ic_open_in_browser;
         if ("General & Startup".equals(name)) return R.drawable.ic_home;
         if ("Automation".equals(name)) return R.drawable.ic_activity;
         if ("Companion services".equals(name)) return R.drawable.ic_services;
@@ -10540,15 +10543,15 @@ public final class JellyarrActivity extends AppCompatActivity
     }
 
     /** Settings > Stremio & Nuvio: the in-app Stremio addon (StremioBridge) and TorrServer. */
-    /** Pairing for the Aurel app: the gateway's link (copy it, paste it in Aurel) and a way to change the key. */
+    /** Authenticated LAN API endpoint for optional external integrations. */
     private View buildAurelPairingSection() {
         final android.content.Context ctx = this;
         LinearLayout section = new LinearLayout(this);
         section.setOrientation(LinearLayout.VERTICAL);
-        section.addView(createSettingsSectionHeader("AUREL APP"));
+        section.addView(createSettingsSectionHeader("LAN API"));
         LinearLayout card = createSettingsSectionCard();
         final com.jellyarr.app.services.ServiceGateway gw = com.jellyarr.app.services.ServiceGateway.getInstance();
-        TextView help = UiKit.body(this, I18n.tr("Install Aurel on any phone, tablet or TV on your home network, open Server, and paste this link."));
+        TextView help = UiKit.body(this, I18n.tr("Use this authenticated local API link with trusted integrations on your home network. The dashboard and built-in Transmission controls work without a separate client app."));
         card.addView(help);
         final TextView status = UiKit.caption(this, "");
         status.setPadding(0, dp(8), 0, dp(4));
@@ -10564,14 +10567,14 @@ public final class JellyarrActivity extends AppCompatActivity
             status.setTextColor(on ? AppTheme.success() : AppTheme.danger());
             link.setText(com.jellyarr.app.services.ServiceGateway.getPairingLink(ctx));
         };
-        Button copy = UiKit.primary(this, I18n.tr("Copy link"), v -> {
-            copyUrlToClipboard("Aurel pairing link", com.jellyarr.app.services.ServiceGateway.getPairingLink(ctx));
-            Toast.makeText(ctx, I18n.tr("Link copied. Paste it in Aurel > Server."), Toast.LENGTH_SHORT).show();
+        Button copy = UiKit.primary(this, I18n.tr("Copy API link"), v -> {
+            copyUrlToClipboard("Aurel Server LAN API", com.jellyarr.app.services.ServiceGateway.getPairingLink(ctx));
+            Toast.makeText(ctx, I18n.tr("API link copied."), Toast.LENGTH_SHORT).show();
         });
         Button newKey = UiKit.outline(this, I18n.tr("New key"), v -> {
             com.jellyarr.app.services.ServiceGateway.regenerateKey(ctx);
             refresh.run();
-            Toast.makeText(ctx, I18n.tr("New key. Every Aurel app must pair again."), Toast.LENGTH_LONG).show();
+            Toast.makeText(ctx, I18n.tr("API key regenerated. Update any integrations using the previous key."), Toast.LENGTH_LONG).show();
         });
         card.addView(UiKit.buttonRow(this, copy, newKey));
         if (!gw.isRunning()) gw.startIfEnabled(ctx);
