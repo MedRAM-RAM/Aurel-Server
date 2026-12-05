@@ -3922,8 +3922,12 @@ public final class JellyarrActivity extends AppCompatActivity
                 for (MediaStorageManager.TorrentInfo t : torrents) {
                     LinearLayout item = new LinearLayout(this);
                     item.setOrientation(LinearLayout.VERTICAL);
-                    item.setPadding(dp(12), dp(10), dp(12), dp(10));
-                    item.setBackground(createBorderedRoundedDrawable(AppTheme.bg(), AppTheme.outline(), dp(1), dp(8)));
+                    item.setPadding(dp(14), dp(12), dp(14), dp(12));
+                    int itemSurface = AppTheme.mix(AppTheme.card(), AppTheme.accent(),
+                            AppTheme.isDark() ? 0.075f : 0.035f);
+                    int itemEdge = AppTheme.mix(AppTheme.outline(), AppTheme.accent(),
+                            AppTheme.isDark() ? 0.30f : 0.20f);
+                    item.setBackground(createBorderedRoundedDrawable(itemSurface, itemEdge, dp(1), dp(14)));
                     LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
                     lp.topMargin = dp(6);
                     item.setLayoutParams(lp);
@@ -3971,8 +3975,10 @@ public final class JellyarrActivity extends AppCompatActivity
                     top.addView(btnDelSpace, new LinearLayout.LayoutParams(dp(8), 1));
 
                     TextView btnDeleteItem = new TextView(this);
-                    btnDeleteItem.setText("DEL");
-                    btnDeleteItem.setTextSize(10f);
+                    btnDeleteItem.setText("×");
+                    btnDeleteItem.setTextSize(19f);
+                    btnDeleteItem.setContentDescription(I18n.tr("Remove download"));
+                    ViewCompat.setTooltipText(btnDeleteItem, I18n.tr("Remove download"));
                     btnDeleteItem.setTypeface(Typeface.DEFAULT_BOLD);
                     btnDeleteItem.setTextColor(AppTheme.danger());
                     btnDeleteItem.setGravity(Gravity.CENTER);
@@ -3990,7 +3996,12 @@ public final class JellyarrActivity extends AppCompatActivity
                     ProgressBar pb = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
                     pb.setMax(1000);
                     pb.setProgress((int) Math.round(t.percentDone * 1000));
-                    pb.setPadding(0, dp(6), 0, dp(6));
+                    pb.setPadding(0, dp(8), 0, dp(8));
+                    if (Build.VERSION.SDK_INT >= 21) {
+                        pb.setProgressTintList(android.content.res.ColorStateList.valueOf(AppTheme.accent()));
+                        pb.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(
+                                AppTheme.withAlpha(AppTheme.accent(), AppTheme.isDark() ? 0x38 : 0x24)));
+                    }
                     item.addView(pb);
                     holder.progressBar = pb;
 
@@ -4041,7 +4052,9 @@ public final class JellyarrActivity extends AppCompatActivity
                     actionRow.setGravity(Gravity.CENTER_VERTICAL);
                     actionRow.setPadding(0, dp(8), 0, 0);
 
-                    final TextView btnToggle = createTorrentActionButton(t.status == 0 ? "PLAY" : "PAUSE", AppTheme.accent());
+                    final TextView btnToggle = createTorrentActionButton(t.status == 0 ? "▶" : "Ⅱ", AppTheme.accent());
+                    btnToggle.setContentDescription(I18n.tr(t.status == 0 ? "Resume download" : "Pause download"));
+                    ViewCompat.setTooltipText(btnToggle, btnToggle.getContentDescription());
                     holder.btnToggle = btnToggle;
                     holder.status = t.status;
                     final int torrentId = t.id;
@@ -4054,13 +4067,17 @@ public final class JellyarrActivity extends AppCompatActivity
                         }
                     });
 
-                    final TextView btnForce = createTorrentActionButton("FORCE START", AppTheme.success());
+                    final TextView btnForce = createTorrentActionButton("↯", AppTheme.success());
+                    btnForce.setContentDescription(I18n.tr("Force start"));
+                    ViewCompat.setTooltipText(btnForce, btnForce.getContentDescription());
                     btnForce.setOnClickListener(v -> {
                         final MediaStorageManager msm = MediaStorageManager.getInstance(this);
                         runTorrentAction("Force started.", () -> msm.forceStartTransmissionTorrent(torrentId));
                     });
 
-                    final TextView btnRecheck = createTorrentActionButton("RECHECK", AppTheme.warning());
+                    final TextView btnRecheck = createTorrentActionButton("↻", AppTheme.warning());
+                    btnRecheck.setContentDescription(I18n.tr("Recheck"));
+                    ViewCompat.setTooltipText(btnRecheck, btnRecheck.getContentDescription());
                     btnRecheck.setOnClickListener(v -> {
                         final MediaStorageManager msm = MediaStorageManager.getInstance(this);
                         runTorrentAction("Recheck started.", () -> msm.recheckTransmissionTorrent(torrentId));
