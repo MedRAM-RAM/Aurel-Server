@@ -1,7 +1,4 @@
-Aurel Server 1.1.1-beta3
+Aurel Server 1.1.1-beta4
 
-- Merged the Aurora UI, dashboard redesign, torrent-link validation and automation work into one build.
-- Works on its own: setup now ends with this phone's Jellyfin address instead of asking for a separate app.
-- The LAN API is now optional and off by default, with an on/off switch in Settings > LAN API.
-- Better readability: warning, error and accent colours now meet WCAG AA contrast in every theme.
-- Larger buttons (48dp) for easier tapping.
+- New quality reader: finished downloads are now recognised like Radarr and Sonarr do (source, resolution, Remux/disc, codec, audio, HDR, PROPER/REPACK).
+- Organize files shows each file's quality and size, and warns when a file is unusually small for its quality (TRaSH Guides size minimums).
