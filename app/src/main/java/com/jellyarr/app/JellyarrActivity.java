@@ -9086,27 +9086,28 @@ public final class JellyarrActivity extends AppCompatActivity
 
         settingsMenu.addView(UiKit.header(this, "Settings", "Tap a section to open it.", null));
 
-        addSettingsGroupHeader("PERSONALIZE");
+        // Group settings by the task users are trying to complete, not by implementation owner.
+        addSettingsGroupHeader("EXPERIENCE");
         addSettingsMenuRow("Appearance", appearanceSummary(), buildAppearanceSection());
+        addSettingsMenuRow("Playback & Streaming", "Playback quality, codecs and transcoding", buildStreamingSection());
+        addSettingsMenuRow("Stremio & Nuvio", "Catalogs, library access and subtitles", buildStremioBridgeSection());
 
-        addSettingsGroupHeader("SERVER");
-        addSettingsMenuRow("Aurel app", "Pair the Aurel app with this server", buildAurelPairingSection());
-        addSettingsMenuRow("General & Startup", "Auto-start, keep screen on, media stack", buildGeneralSection());
-        addSettingsMenuRow("Automation", "Transmission cleanup, auto-recheck, Wi-Fi only", buildAutomationSection());
-        addSettingsMenuRow("Companion services", "Install or uninstall Transmission", buildCompanionServicesSection());
-        addSettingsMenuRow("Playback & Streaming", "Codecs and transcoding", buildStreamingSection());
-        addSettingsMenuRow("Stremio & Nuvio", "Jellyfin library, catalogs and subtitles as a Stremio addon", buildStremioBridgeSection());
+        addSettingsGroupHeader("SERVER & CONNECTIONS");
+        addSettingsMenuRow("General & Startup", "Startup behavior and server runtime", buildGeneralSection());
+        addSettingsMenuRow("Companion services", "Install and manage Transmission", buildCompanionServicesSection());
+        addSettingsMenuRow("Automation", "Download rules, cleanup and network limits", buildAutomationSection());
+        addSettingsMenuRow("Aurel app", "Pair a client with this server", buildAurelPairingSection());
 
-        addSettingsGroupHeader("DEVICE & SECURITY");
-        addSettingsMenuRow("Storage", "Jellyarr footprint and disk usage", buildStorageSection());
-        addSettingsMenuRow("Permissions & Health", "Background survival and system permissions", buildPermissionsSection());
-        addSettingsMenuRow("Security & Identity", "Jellyfin users and service identity", buildSecuritySection());
-        addSettingsMenuRow("Diagnostics", "Health checks and crash reports", buildDiagnosticsSection());
+        addSettingsGroupHeader("DEVICE & ACCESS");
+        addSettingsMenuRow("Storage", "App files, download folders and disk usage", buildStorageSection());
+        addSettingsMenuRow("Permissions & Health", "Background operation and device permissions", buildPermissionsSection());
+        addSettingsMenuRow("Security & Identity", "Accounts and service access", buildSecuritySection());
 
         addSettingsGroupHeader("MAINTENANCE");
-        addSettingsMenuRow("Software Updates", "Check for new versions", buildUpdatesSection());
-        addSettingsMenuRow("Backup & Restore", "Save and restore your configuration", buildBackupRestoreSection());
-        addSettingsMenuRow("About Jellyarr", "Specs, architecture and licenses", buildAboutSection());
+        addSettingsMenuRow("Diagnostics", "Service checks and crash reports", buildDiagnosticsSection());
+        addSettingsMenuRow("Software Updates", "Version and update channel", buildUpdatesSection());
+        addSettingsMenuRow("Backup & Restore", "Protect and restore server settings", buildBackupRestoreSection());
+        addSettingsMenuRow("About Jellyarr", "Version, architecture and licenses", buildAboutSection());
 
         // Community actions
         LinearLayout communityRow = new LinearLayout(this);
