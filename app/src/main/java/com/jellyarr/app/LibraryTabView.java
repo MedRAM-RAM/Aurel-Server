@@ -30,6 +30,8 @@ import com.jellyarr.app.services.JellyfinLibraryClient;
 import com.jellyarr.app.services.LibraryAutoDelete;
 import com.jellyarr.app.services.LibraryPrefs;
 import com.jellyarr.app.services.MediaServiceManager;
+import com.jellyarr.app.services.TorrentSearch;
+import com.jellyarr.app.services.QualitySizes;
 import com.jellyarr.app.services.TransmissionApi;
 
 import java.net.InetSocketAddress;
@@ -511,6 +513,7 @@ public final class LibraryTabView {
         }
         intro.addView(formats);
         content.addView(intro);
+        content.addView(buildSearchCard());
 
         LinearLayout card = UiKit.card(act);
         LinearLayout sourceHeading = UiKit.row(act);
@@ -626,6 +629,128 @@ public final class LibraryTabView {
         noteLp.topMargin = dp(10);
         content.addView(note, noteLp);
 
+    }
+
+    // ================================================================== torrent search
+
+    private TorrentSearch.Kind searchKind = TorrentSearch.Kind.MOVIE;
+    private String searchText = "";
+
+    /** Searches public indexes, ranks by quality / size / seeders, and adds the chosen result to Transmission. */
+    private LinearLayout buildSearchCard() {
+        final LinearLayout card = UiKit.card(act);
+        card.addView(UiKit.subtitle(act, tr("Search torrents")));
+
+        final LinearLayout kinds = UiKit.row(act);
+        kinds.setPadding(0, dp(10), 0, 0);
+        final String[] labels = {tr("Movies"), tr("Series"), tr("Anime")};
+        final TorrentSearch.Kind[] values = {TorrentSearch.Kind.MOVIE, TorrentSearch.Kind.SERIES, TorrentSearch.Kind.ANIME};
+        final TextView[] chips = new TextView[3];
+        for (int i = 0; i < 3; i++) {
+            final int idx = i;
+            chips[i] = UiKit.chip(act, labels[i], values[i] == searchKind);
+            chips[i].setOnClickListener(v -> {
+                searchKind = values[idx];
+                // rebuild the card so the selected chip and the hint follow the new kind
+                int at = content.indexOfChild(card);
+                content.removeView(card);
+                content.addView(buildSearchCard(), at);
+            });
+            kinds.addView(chips[i], UiKit.chipLp(act));
+        }
+        card.addView(kinds);
+
+        final EditText query = UiKit.input(act, tr(searchKind == TorrentSearch.Kind.MOVIE ? "Movie title and year" : "Series title, season or episode"));
+        query.setText(searchText);
+        query.setSingleLine(true);
+        query.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
+        LinearLayout.LayoutParams ql = new LinearLayout.LayoutParams(-1, -2);
+        ql.topMargin = dp(10);
+        card.addView(query, ql);
+
+        final LinearLayout results = UiKit.column(act);
+        final Button go = UiKit.primary(act, tr("Search"), null);
+        LinearLayout.LayoutParams gl = new LinearLayout.LayoutParams(-1, -2);
+        gl.topMargin = dp(8);
+        card.addView(go, gl);
+        card.addView(results, new LinearLayout.LayoutParams(-1, -2));
+
+        final Runnable run = () -> {
+            final String q = query.getText().toString().trim();
+            searchText = q;
+            if (q.length() < 2) {
+                toast(tr("Type at least two letters."));
+                return;
+            }
+            final TorrentSearch.Kind kind = searchKind;
+            results.removeAllViews();
+            results.addView(UiKit.caption(act, tr("Searching…")));
+            setBusy(go, true);
+            this.<List<TorrentSearch.Result>>async(() -> TorrentSearch.search(q, kind), list -> {
+                setBusy(go, false);
+                showSearchResults(results, list, kind);
+            }, err -> {
+                setBusy(go, false);
+                results.removeAllViews();
+                results.addView(UiKit.empty(act, tr("Search failed"), firstLine(err)));
+            });
+        };
+        go.setOnClickListener(v -> run.run());
+        query.setOnEditorActionListener((v, actionId, ev) -> {
+            if (actionId == EditorInfo.IME_ACTION_SEARCH) {
+                run.run();
+                return true;
+            }
+            return false;
+        });
+        return card;
+    }
+
+    private void showSearchResults(LinearLayout box, List<TorrentSearch.Result> list, TorrentSearch.Kind kind) {
+        box.removeAllViews();
+        if (list.isEmpty()) {
+            box.addView(UiKit.empty(act, tr("No results"), tr("Try the English title, or add the year.")));
+            return;
+        }
+        int shown = Math.min(list.size(), 25);
+        TextView count = UiKit.caption(act, trf("{0} results, best first", list.size()));
+        count.setPadding(0, dp(10), 0, dp(4));
+        box.addView(count);
+        for (int i = 0; i < shown; i++) {
+            final TorrentSearch.Result r = list.get(i);
+            LinearLayout row = UiKit.column(act);
+            row.setPadding(0, dp(8), 0, dp(8));
+            TextView name = UiKit.text(act, r.name, 13f, AppTheme.text(), UiKit.BOLD);
+            name.setTextDirection(View.TEXT_DIRECTION_LTR);
+            row.addView(name);
+            String line = (r.quality.known() ? r.quality.summary() + " · " : "") + QualitySizes.human(r.size) + " · "
+                    + r.seeders + " " + tr("seeders") + " · " + r.source;
+            TextView info = UiKit.caption(act, line);
+            info.setTextDirection(View.TEXT_DIRECTION_LTR);
+            row.addView(info);
+            if (r.sizeVerdict == QualitySizes.Verdict.TOO_SMALL || r.sizeVerdict == QualitySizes.Verdict.LARGE) {
+                TextView warn = UiKit.caption(act, tr(r.sizeVerdict == QualitySizes.Verdict.TOO_SMALL
+                        ? "Unusually small for its quality" : "Unusually large for its quality"));
+                warn.setTextColor(r.sizeVerdict == QualitySizes.Verdict.TOO_SMALL ? AppTheme.danger() : AppTheme.warning());
+                row.addView(warn);
+            }
+            row.setMinimumHeight(dp(48));
+            row.setClickable(true);
+            row.setOnClickListener(v -> addResult(r, kind));
+            if (i > 0) box.addView(separator(12));
+            box.addView(row);
+        }
+    }
+
+    private void addResult(final TorrentSearch.Result r, final TorrentSearch.Kind kind) {
+        final String dir = (kind == TorrentSearch.Kind.MOVIE
+                ? MediaStorageManager.getInstance(act).getMovieDownloadsDir()
+                : MediaStorageManager.getInstance(act).getSeriesDownloadsDir()).getAbsolutePath();
+        this.<String>async(() -> {
+            org.json.JSONObject res = TransmissionApi.get(act).torrentAdd(r.magnet(), null, dir, false);
+            return res.has("torrent-duplicate") ? "dup" : "ok";
+        }, result -> toast(tr("dup".equals(result) ? "Already in your downloads." : "Added to downloads.")),
+                err -> toast(firstLine(err)));
     }
 
     // ================================================================== browse
