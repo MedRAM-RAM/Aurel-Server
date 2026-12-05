@@ -39,7 +39,7 @@ public class TorrentInputParserTest {
     @Test
     public void doesNotCollapseCaseSensitiveUrlPaths() {
         assertEquals(2, TorrentInputParser.parseLines(
-                "https://example.org/Movie.torrent\\nhttps://example.org/movie.torrent").size());
+                "https://example.org/Movie.torrent\nhttps://example.org/movie.torrent").size());
     }
 
     @Test
