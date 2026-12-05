@@ -42,7 +42,7 @@ import java.util.concurrent.TimeUnit;
  *   <li>One account for every service</li>
  *   <li>What will be installed</li>
  *   <li>Install and configure: Jellyfin runtime and Transmission (both required), start, connect them, account</li>
- *   <li>Done: the pairing link for the Aurel app</li>
+ *   <li>Done: the local Jellyfin address (the app works on its own, no client app needed)</li>
  * </ol>
  *
  * Choices are saved as soon as they are made, and the page is remembered, so leaving the app (to grant a
@@ -620,6 +620,7 @@ public final class SetupWizard {
         UnifiedAccount.applyAll(app, true, (sid, status, message) -> detail(displayName(sid) + ": " + (message != null ? message : status)));
         mark("account", 2);
 
+        // The LAN API is opt-in (Settings > LAN API); the app needs no client.
         ServiceGateway.getInstance().startIfEnabled(app);
         return null;
     }
@@ -627,22 +628,25 @@ public final class SetupWizard {
     // ------------------------------------------------------------------ done
 
     private void renderDone() {
-        heading("All set", "Your server is running. Install Aurel on your phone, tablet or TV and paste this link in Aurel > Server.");
-        TextView link = UiKit.mono(act, ServiceGateway.getPairingLink(act));
+        heading("All set", "Your server is running on this phone. Watch from the built-in player, or open this address in any browser or Jellyfin app on your home network.");
+        final String lan = NetworkUtils.getLanAddress(8096);
+        final String jellyfinUrl = lan != null ? lan : "http://127.0.0.1:8096";
+        TextView link = UiKit.mono(act, jellyfinUrl);
         link.setTextIsSelectable(true);
         link.setTextDirection(View.TEXT_DIRECTION_LTR);
+        link.setContentDescription(I18n.tr("Jellyfin address") + ": " + jellyfinUrl);
         LinearLayout box = UiKit.inset(act);
         box.addView(link);
         body.addView(box);
-        Button copy = UiKit.tonal(act, I18n.tr("Copy link"), v -> {
+        Button copy = UiKit.tonal(act, I18n.tr("Copy address"), v -> {
             android.content.ClipboardManager cm = (android.content.ClipboardManager) act.getSystemService(Context.CLIPBOARD_SERVICE);
-            if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("Aurel pairing link", ServiceGateway.getPairingLink(act)));
-            android.widget.Toast.makeText(act, I18n.tr("Link copied. Paste it in Aurel > Server."), android.widget.Toast.LENGTH_SHORT).show();
+            if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("Jellyfin", jellyfinUrl));
+            android.widget.Toast.makeText(act, I18n.tr("Address copied."), android.widget.Toast.LENGTH_SHORT).show();
         });
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(-1, dp(48));
         clp.topMargin = dp(12);
         body.addView(copy, clp);
-        TextView later = UiKit.caption(act, I18n.tr("You can find this link later in Settings > Aurel app."));
+        TextView later = UiKit.caption(act, I18n.tr("Everything is managed from this app: no other app is needed. Server addresses stay on the Home tab."));
         later.setPadding(0, dp(12), 0, 0);
         body.addView(later);
         next.setText(I18n.tr("Open Aurel Server"));

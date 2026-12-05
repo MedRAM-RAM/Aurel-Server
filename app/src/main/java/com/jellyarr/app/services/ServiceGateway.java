@@ -82,14 +82,14 @@ public final class ServiceGateway {
         return k;
     }
 
-    /** New key: every paired Aurel app must pair again. */
+    /** New key: every integration using the LAN API must be updated. */
     public static synchronized void regenerateKey(Context c) {
         prefs(c).edit().remove("key").apply();
         getKey(c);
     }
 
     /** On by default: the gateway is what makes the server useful. */
-    public static boolean isEnabled(Context c) { return prefs(c).getBoolean("enabled", true); }
+    public static boolean isEnabled(Context c) { return prefs(c).getBoolean("enabled", false); }
 
     public static void setEnabled(Context c, boolean on) { prefs(c).edit().putBoolean("enabled", on).apply(); }
 
@@ -97,7 +97,7 @@ public final class ServiceGateway {
     public static String getPairingLink(Context c) {
         String ip = NetworkUtils.getRawLanIp();
         if (ip == null || ip.isEmpty()) ip = "127.0.0.1";
-        return "aurel://pair?host=" + ip + "&port=" + PORT + "&key=" + getKey(c);
+        return "http://" + ip + ":" + PORT + "/" + getKey(c) + "/";
     }
 
     public String getLastError() { return lastError; }

@@ -10551,8 +10551,17 @@ public final class JellyarrActivity extends AppCompatActivity
         section.addView(createSettingsSectionHeader("LAN API"));
         LinearLayout card = createSettingsSectionCard();
         final com.jellyarr.app.services.ServiceGateway gw = com.jellyarr.app.services.ServiceGateway.getInstance();
-        TextView help = UiKit.body(this, I18n.tr("Use this authenticated local API link with trusted integrations on your home network. The dashboard and built-in Transmission controls work without a separate client app."));
+        TextView help = UiKit.body(this, I18n.tr("Aurel Server works on its own. Turn this on only if a trusted tool on your home network needs the authenticated API."));
         card.addView(help);
+        final Runnable[] refreshRef = new Runnable[1];
+        card.addView(settingsSwitchRow("Enable LAN API",
+                "Port " + com.jellyarr.app.services.ServiceGateway.PORT + ", protected by a secret key.",
+                com.jellyarr.app.services.ServiceGateway.isEnabled(this),
+                (v, checked) -> {
+                    com.jellyarr.app.services.ServiceGateway.setEnabled(ctx, checked);
+                    if (checked) gw.startIfEnabled(ctx); else gw.stop();
+                    if (refreshRef[0] != null) refreshRef[0].run();
+                }));
         final TextView status = UiKit.caption(this, "");
         status.setPadding(0, dp(8), 0, dp(4));
         card.addView(status);
@@ -10561,12 +10570,20 @@ public final class JellyarrActivity extends AppCompatActivity
         link.setPadding(0, dp(4), 0, dp(8));
         card.addView(link);
         final Runnable refresh = () -> {
+            boolean enabled = com.jellyarr.app.services.ServiceGateway.isEnabled(ctx);
             boolean on = gw.isRunning();
-            status.setText(on ? I18n.tr("Gateway running on port") + " " + com.jellyarr.app.services.ServiceGateway.PORT
-                    : I18n.tr("Gateway is not running") + (gw.getLastError() != null ? ": " + gw.getLastError() : ""));
-            status.setTextColor(on ? AppTheme.success() : AppTheme.danger());
+            if (!enabled) {
+                status.setText(I18n.tr("LAN API is off"));
+                status.setTextColor(AppTheme.textSecondary());
+            } else {
+                status.setText(on ? I18n.tr("Gateway running on port") + " " + com.jellyarr.app.services.ServiceGateway.PORT
+                        : I18n.tr("Gateway is not running") + (gw.getLastError() != null ? ": " + gw.getLastError() : ""));
+                status.setTextColor(on ? AppTheme.success() : AppTheme.danger());
+            }
             link.setText(com.jellyarr.app.services.ServiceGateway.getPairingLink(ctx));
+            link.setVisibility(enabled ? View.VISIBLE : View.GONE);
         };
+        refreshRef[0] = refresh;
         Button copy = UiKit.primary(this, I18n.tr("Copy API link"), v -> {
             copyUrlToClipboard("Aurel Server LAN API", com.jellyarr.app.services.ServiceGateway.getPairingLink(ctx));
             Toast.makeText(ctx, I18n.tr("API link copied."), Toast.LENGTH_SHORT).show();

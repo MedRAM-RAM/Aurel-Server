@@ -38,7 +38,7 @@ public final class AppTheme {
     private static final int[] ACCENT_DARK = {
             0xFF38B2DC, 0xFFA78BFA, 0xFF34D399, 0xFFFBBF24, 0xFFFB7185, 0xFFFB923C, 0xFF2DD4BF, 0xFF818CF8};
     private static final int[] ACCENT_LIGHT = {
-            0xFF0B7EA8, 0xFF6D28D9, 0xFF047857, 0xFFB45309, 0xFFBE123C, 0xFFC2410C, 0xFF0F766E, 0xFF4338CA};
+            0xFF0A6E94, 0xFF6D28D9, 0xFF047857, 0xFF9A4A06, 0xFFBE123C, 0xFFC2410C, 0xFF0F766E, 0xFF4338CA};
 
     private static int mode = MODE_LIGHT;
     private static int accentIndex = 1;
@@ -145,7 +145,7 @@ public final class AppTheme {
             outlineStrong = amoled ? 0xFF3F3F46 : 0xFF4A4A53;
             text = 0xFFF4F4F5;
             textSecondary = 0xFFA1A1AA;
-            textMuted = amoled ? 0xFF71717A : 0xFF8B8B95;
+            textMuted = 0xFF8B8B95;
             success = 0xFF34D399;
             warning = 0xFFFBBF24;
             danger = 0xFFF87171;
@@ -159,8 +159,8 @@ public final class AppTheme {
             textSecondary = 0xFF46464F;
             textMuted = 0xFF6B6B75;
             success = 0xFF047857;
-            warning = 0xFFB45309;
-            danger = 0xFFDC2626;
+            warning = 0xFF9A4A06;
+            danger = 0xFFC81E1E;
         }
 
         boolean usedDynamic = false;

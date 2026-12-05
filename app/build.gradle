@@ -46,8 +46,8 @@ android {
         applicationId "com.aurel.server"
         minSdkVersion project.properties.minSdkVersion.toInteger()
         targetSdkVersion project.properties.targetSdkVersion.toInteger()
-        versionCode 110003
-        versionName "1.1.1-beta2"
+        versionCode 110004
+        versionName "1.1.1-beta3"
 
         if (project.hasProperty("appVersionCode")) {
             versionCode project.property("appVersionCode").toInteger()

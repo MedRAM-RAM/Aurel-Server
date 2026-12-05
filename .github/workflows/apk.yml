@@ -85,6 +85,9 @@ jobs:
           chmod +x gradlew
           ./gradlew downloadBootstraps
 
+      - name: Unit tests
+        run: ./gradlew --no-daemon :app:testDebugUnitTest
+
       - name: Build debug APK
         run: ./gradlew --no-daemon assembleDebug
 

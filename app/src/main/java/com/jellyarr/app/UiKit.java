@@ -224,8 +224,9 @@ public final class UiKit {
         b.setTextColor(new ColorStateList(
                 new int[][]{new int[]{-android.R.attr.state_enabled}, new int[]{}},
                 new int[]{AppTheme.withAlpha(fg, 0x70), fg}));
-        b.setMinHeight(dp(c, 42));
-        b.setMinimumHeight(dp(c, 42));
+        // 48dp: Android's minimum comfortable touch target.
+        b.setMinHeight(dp(c, 48));
+        b.setMinimumHeight(dp(c, 48));
         b.setMinWidth(0);
         b.setMinimumWidth(0);
         b.setPadding(dp(c, 14), 0, dp(c, 14), 0);
@@ -246,7 +247,7 @@ public final class UiKit {
     public static LinearLayout buttonRow(Context c, View... buttons) {
         LinearLayout r = row(c);
         for (int i = 0; i < buttons.length; i++) {
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(c, 42), 1f);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(c, 48), 1f);
             if (i > 0) lp.setMarginStart(dp(c, 8));
             r.addView(buttons[i], lp);
         }
@@ -282,6 +283,7 @@ public final class UiKit {
         TextView t = text(c, label, 12.5f, 0, MEDIUM);
         t.setGravity(Gravity.CENTER);
         t.setPadding(dp(c, 14), dp(c, 7), dp(c, 14), dp(c, 7));
+        t.setMinHeight(dp(c, 40));
         styleChip(c, t, selected);
         return t;
     }
@@ -391,7 +393,7 @@ public final class UiKit {
         }
         if (retry != null) {
             Button b = outline(c, retryLabel, retry);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, dp(c, 40));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, dp(c, 48));
             lp.topMargin = dp(c, 12);
             l.addView(b, lp);
         }

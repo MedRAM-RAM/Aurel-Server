@@ -24,8 +24,14 @@ Aurel Server is the server half of the Aurel split: it runs Jellyfin and Transmi
 ## Identity
 - App id `com.aurel.server`; Java package stays `com.jellyarr.app` for now.
 
-## Gateway (for Aurel)
-- `services/ServiceGateway.java`, port 7071: `/<key>/ping` and `POST /<key>/transmission` (RPC).
+## Standalone
+- The app works on its own: no client app. Setup ends on the local Jellyfin address; the built-in player and all controls live in this app.
+- `services/ServiceGateway.java` (port 7071, `/<key>/ping`, `POST /<key>/transmission`) is an optional LAN API, off by default (Settings > LAN API).
+
+## Design rules (unprompted skill)
+- Skills in `.claude/skills/unprompted*` (from github.com/mocasus/unprompted, MIT), mode `during` (`.unpromptedrc.json`).
+- The direction source is `DESIGN.md`; colours only through `AppTheme`, controls through `UiKit`.
+- Contrast is enforced by `AppThemeContrastTest`; touch targets ≥ 48dp.
 
 ## Dashboard redesign (Phase 2)
 - The Home tab redesign lives in `feature/phase-2-dashboard-redesign`; Phase 3 is stacked on this work.

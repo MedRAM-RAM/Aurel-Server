@@ -74,3 +74,13 @@ Development mode: autonomous, incremental, test-first where practical
 - Removed repeated visible one-line subtitles from every settings destination to reduce vertical clutter; preserved their meaning in each row's accessibility description and tooltip.
 - Kept all settings destinations, detail pages, click targets, and underlying settings content unchanged.
 - Validation: source-level edit assertions passed; APK workflow validation pending.
+
+### 2026-12-05 — Branch consolidation, standalone mode, unprompted design rules
+- Merged `feature/phase-3-aurora-ui`, `feature/phase-2-dashboard-redesign`, `ccr-0441deb3-yuusa7` and `automation/aurel-autonomous-loop` into `main`.
+- Fixed `TorrentInputParser`: `java.net.URI` treats `magnet:?...` as opaque (null query), so every magnet link and bare info hash was rejected. Magnet queries are now read directly; the 2 failing tests pass.
+- Standalone: setup ends on the local Jellyfin address (no client app); the LAN API (ServiceGateway) is opt-in with a switch in Settings > LAN API; its link is a plain `http://ip:7071/<key>/` URL.
+- Installed the unprompted skill in `.claude/skills/`, added `DESIGN.md` and `.unpromptedrc.json`.
+- Contrast (A-01): light warning/danger, Ocean and Amber light accents and AMOLED muted text raised to ≥ 4.5:1; `AppThemeContrastTest` enforces it for every theme.
+- Touch targets (A-08): buttons 48dp, chips ≥ 40dp.
+- CI runs `:app:testDebugUnitTest` before building/publishing the APK.
+- Validation: `./gradlew :app:compileDebugJavaWithJavac :app:testDebugUnitTest` passed locally (152 tests). Device install not tested.

@@ -1,15 +1,7 @@
-Aurel Server 1.1.1-beta2
+Aurel Server 1.1.1-beta3
 
-Dashboard redesign:
-- Reworked the Home screen hierarchy with a clear server overview and compact section headings.
-- Added dedicated dashboard sections for services, Transmission downloads, client endpoints, and storage/playback health.
-- Unified dashboard cards with the existing theme-aware UiKit surfaces and spacing.
-- Updated visible app branding to Aurel Server.
-- Preserved existing server controls, service lifecycle, endpoint copy actions, setup progress, and diagnostics.
-- Added Arabic translations for the new dashboard labels.
-
-Aurora UI refinement:
-- Introduced refined elevated surfaces with subtle violet-tinted depth and larger rounded cards.
-- Rebuilt the Add media entry point with a clear visual hero, accepted-source chips, and a dedicated source-links section.
-- Fixed Kotlin string-case deprecations that were treated as compilation errors.
-- Enabled APK CI builds on feature branches so pull-request work can be verified without merging to main.
+- Merged the Aurora UI, dashboard redesign, torrent-link validation and automation work into one build.
+- Works on its own: setup now ends with this phone's Jellyfin address instead of asking for a separate app.
+- The LAN API is now optional and off by default, with an on/off switch in Settings > LAN API.
+- Better readability: warning, error and accent colours now meet WCAG AA contrast in every theme.
+- Larger buttons (48dp) for easier tapping.

@@ -37,7 +37,20 @@ object TorrentInputParser {
         return unique.values.toList()
     }
 
+    /** `magnet:?xt=...` is an opaque URI to java.net.URI (rawQuery is null), so read the query by hand. */
+    private fun magnetQuery(value: String): String? {
+        if (!value.regionMatches(0, "magnet:", 0, 7, ignoreCase = true)) return null
+        val q = value.indexOf('?')
+        if (q < 0) return ""
+        val end = value.indexOf('#', q).let { if (it < 0) value.length else it }
+        return value.substring(q + 1, end)
+    }
+
     private fun validateUri(value: String): String {
+        magnetQuery(value)?.let { query ->
+            if (!btihMagnet.containsMatchIn(query) && !btmhMagnet.containsMatchIn(query)) throw invalidInput()
+            return value
+        }
         val uri = try {
             URI(value)
         } catch (_: Exception) {
@@ -45,13 +58,6 @@ object TorrentInputParser {
         }
 
         return when (uri.scheme?.lowercase(Locale.ROOT)) {
-            "magnet" -> {
-                val query = uri.rawQuery ?: throw invalidInput()
-                if (!btihMagnet.containsMatchIn(query) && !btmhMagnet.containsMatchIn(query)) {
-                    throw invalidInput()
-                }
-                value
-            }
             "http", "https" -> {
                 if (uri.host.isNullOrBlank() || uri.rawUserInfo != null) throw invalidInput()
                 value
@@ -61,19 +67,20 @@ object TorrentInputParser {
     }
 
     private fun deduplicationKey(value: String): String {
-        val uri = URI(value)
-        if (uri.scheme.equals("magnet", ignoreCase = true)) {
-            val query = uri.rawQuery.orEmpty()
+        val query = magnetQuery(value)
+        if (query != null) {
             val btih = btihMagnet.find(query)?.groupValues?.get(1)
             if (btih != null) return "btih:" + btih.lowercase(Locale.ROOT)
             val btmh = btmhMagnet.find(query)?.groupValues?.get(1)
             if (btmh != null) return "btmh:" + btmh.lowercase(Locale.ROOT)
+            return value
         }
+        val uri = URI(value)
 
         // DNS names and schemes are case-insensitive; URL paths and query values are not.
         return listOf(
             uri.scheme.lowercase(Locale.ROOT),
-            uri.host.lowercase(Locale.ROOT),
+            uri.host.orEmpty().lowercase(Locale.ROOT),
             uri.port.toString(),
             uri.rawPath.orEmpty(),
             uri.rawQuery.orEmpty(),
