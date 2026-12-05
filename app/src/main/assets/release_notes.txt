@@ -1,5 +1,7 @@
-Aurel Server 1.1.1-beta5
+What's new in 2.0.2-beta1
 
-- Torrent search in Media > Add: search public indexes (movies, series, anime), results ranked by quality, size per minute and seeders, with one tap to add to downloads.
-- The file-name parser was replaced entirely with a Radarr/Sonarr-style one: titles, years, seasons, episodes, multi-episode files, season packs, anime and daily shows.
-- Quality, codec, audio and HDR are read from each name; files that are unusually small for their quality are flagged (TRaSH Guides size minimums, relaxed for HEVC/AV1).
+- محلل أسماء الملفات: استُبدل المحلل القديم كلياً بمحلل جديد على طراز Radarr/Sonarr يتعرف على العناوين والمواسم والحلقات والأنمي والبرامج اليومية بدقة أعلى.
+- جودة الإصدارات: تعرف تلقائي على جودة كل ملف (WEBDL، BLURAY، REMUX، 4K HDR …) مع درجة ترميز (x265، AV1 …).
+- معايير الحجم: مقارنة حجم كل ملف بالمعايير المرجعية (TRaSH Guides) لكشف الملفات الصغيرة أو الكبيرة بشكل غير طبيعي.
+- بحث التورنت: بطاقة بحث مباشر في شاشة الإضافة للأفلام والمسلسلات والأنمي، من مصدرَي The Pirate Bay وNyaa، مع ترتيب ذكي يفضل 1080p ويعاقب الملفات الكبيرة جداً.
+- إضافة مباشرة: الضغط على أي نتيجة يرسلها مباشرة إلى Transmission في مجلد الأفلام أو المسلسلات.
