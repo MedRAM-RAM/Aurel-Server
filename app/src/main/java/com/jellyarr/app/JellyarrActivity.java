@@ -9171,11 +9171,24 @@ public final class JellyarrActivity extends AppCompatActivity
     private String settingsOpenName = null;
 
     private void addSettingsGroupHeader(String title) {
-        TextView tv = new TextView(this);
-        tv.setText(title);
-        styleSectionLabel(tv);
-        tv.setPadding(dp(4), dp(16), dp(4), dp(8));
-        settingsMenu.addView(tv);
+        String key = title == null ? "" : title.toLowerCase(Locale.ROOT);
+        int iconRes = key.contains("personal") ? R.drawable.ic_settings
+                : key.contains("server") ? R.drawable.ic_services
+                : key.contains("device") ? R.drawable.ic_storage : R.drawable.ic_restart;
+        LinearLayout header = UiKit.row(this);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(dp(4), dp(14), dp(4), dp(7));
+        ImageView icon = new ImageView(this);
+        icon.setImageResource(iconRes);
+        icon.setColorFilter(AppTheme.accent());
+        icon.setContentDescription(null);
+        header.addView(icon, new LinearLayout.LayoutParams(dp(16), dp(16)));
+        TextView tv = UiKit.text(this, title, 11.5f, AppTheme.textMuted(), UiKit.BOLD);
+        tv.setLetterSpacing(0.055f);
+        LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(0, -2, 1f);
+        titleLp.setMarginStart(dp(9));
+        header.addView(tv, titleLp);
+        settingsMenu.addView(header);
     }
 
     private int settingsIconFor(String name) {
@@ -9220,12 +9233,11 @@ public final class JellyarrActivity extends AppCompatActivity
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         TextView t = UiKit.subtitle(this, name);
-        t.setTextSize(15f);
+        t.setTextSize(15.5f);
         t.setTypeface(UiKit.BOLD);
         col.addView(t);
-        TextView st = UiKit.caption(this, subtitle);
-        st.setPadding(0, dp(2), 0, 0);
-        col.addView(st);
+        row.setContentDescription(subtitle == null || subtitle.isEmpty() ? name : name + ". " + subtitle);
+        ViewCompat.setTooltipText(row, subtitle == null ? name : name + " · " + subtitle);
         row.addView(col, new LinearLayout.LayoutParams(0, -2, 1.0f));
         ImageView arrow = new ImageView(this);
         arrow.setImageResource(R.drawable.ic_chevron_down);

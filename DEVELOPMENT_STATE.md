@@ -67,3 +67,10 @@ Development mode: autonomous, incremental, test-first where practical
 - Added a restrained blue-to-violet Aurora accent rail to the Add media hero card; no catalog/search provider or fake results were introduced.
 - Preserved Jellyfin browsing, watched-state, series navigation and deletion behavior.
 - Validation: source-level edit assertions passed; APK build and unit-test workflow validation pending.
+
+
+### 2026-12-05 — Settings navigation simplification
+- Replaced plain uppercase settings category labels with compact icon-led group dividers using the existing Aurora accent and section iconography.
+- Removed repeated visible one-line subtitles from every settings destination to reduce vertical clutter; preserved their meaning in each row's accessibility description and tooltip.
+- Kept all settings destinations, detail pages, click targets, and underlying settings content unchanged.
+- Validation: source-level edit assertions passed; APK workflow validation pending.
